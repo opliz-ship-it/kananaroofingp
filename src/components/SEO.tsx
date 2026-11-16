@@ -31,7 +31,7 @@ const SEO: React.FC<SEOProps> = ({ lang }) => {
         "url": "https://kananaroof.com",
         "logo": "https://kananaroof.com/logo.png",
         "image": "https://kananaroof.com/logo.png",
-        "telephone": "+201027000979",
+        "telephone": "+201222522624",
         "email": "kananaroof@gmail.com",
         "description": "Manufacturer and supplier of heavy-duty 4-layer UPVC and Polycarbonate roofing sheets with 10-year warranty for industrial hangars, factories, warehouses, and farms.",
         "address": {

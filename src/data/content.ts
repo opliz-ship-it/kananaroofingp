@@ -364,9 +364,9 @@ export const content: Record<'en' | 'ar', Content> = {
       company: "Company / Factory Name",
       companyPlaceholder: "Enter company or enterprise name (optional)",
       phone: "Phone Number",
-      phonePlaceholder: "e.g. 01027000979",
+      phonePlaceholder: "e.g. 01222522624",
       whatsapp: "WhatsApp Number",
-      whatsappPlaceholder: "e.g. 01027000979",
+      whatsappPlaceholder: "e.g. 01222522624",
       projectType: "Project Type",
       projectTypes: [
         "Industrial Factory / Hangar",
@@ -648,9 +648,9 @@ export const content: Record<'en' | 'ar', Content> = {
       company: "اسم الشركة / المصنع",
       companyPlaceholder: "اسم المنشأة أو المصنع أو المزرعة (اختياري)",
       phone: "رقم الهاتف للتواصل",
-      phonePlaceholder: "مثال: 01027000979",
+      phonePlaceholder: "مثال: 01222522624",
       whatsapp: "رقم الواتساب",
-      whatsappPlaceholder: "مثال: 01027000979",
+      whatsappPlaceholder: "مثال: 01222522624",
       projectType: "نوع المشروع",
       projectTypes: [
         "مصنع / هنجر صناعي",

@@ -231,7 +231,7 @@ const Contact: React.FC = () => {
                                                 name="phone"
                                                 value={formState.phone}
                                                 onChange={handleChange}
-                                                placeholder="01027000979"
+                                                placeholder="01222522624"
                                                 className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-200 outline-none text-left" 
                                             />
                                         </div>
