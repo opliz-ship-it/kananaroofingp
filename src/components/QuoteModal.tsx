@@ -1,42 +1,404 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
+import type { QuoteFormLabels } from '../data/content';
+import { buildWhatsAppHref, submitQuoteInquiry } from '../lib/supabase';
 import { X, MessageCircle, Mail, CheckCircle2, Building, User, Layers, Ruler, FileText } from 'lucide-react';
+
+export type QuoteChannel = 'whatsapp' | 'email';
+
+export interface QuoteFormData {
+    name: string;
+    company: string;
+    phone: string;
+    whatsapp: string;
+    projectType: string;
+    governorate: string;
+    product: string;
+    quantity: string;
+    dimensions: string;
+    thickness: string;
+    color: string;
+    notes: string;
+}
+
+export interface QuotePrefillInput {
+    product?: string;
+    thickness?: string;
+    color?: string;
+}
+
+export interface QuoteSubmissionOptions {
+    formData: QuoteFormData;
+    channel: QuoteChannel;
+    language: 'en' | 'ar';
+    contactInfo: {
+        whatsapp: string;
+        phone: string;
+        email: string;
+    };
+    submitInquiry?: typeof submitQuoteInquiry;
+    openTarget?: (url: string, channel: QuoteChannel) => void;
+}
+
+export interface QuoteSubmissionResult {
+    ok: boolean;
+    error?: string;
+    openedChannel?: QuoteChannel;
+    openedUrl?: string;
+    savedToDb?: boolean;
+}
+
+const FALLBACK_WHATSAPP = '+201222522624';
+const FALLBACK_EMAIL = 'kananaroof@gmail.com';
+
+const PRODUCT_KEYWORD_GROUPS: Array<{ tokens: string[]; index: number }> = [
+    { tokens: ['trapezoid', 'ترابيز', 'solid', 'مصمت'], index: 0 },
+    { tokens: ['corrugat', 'corgit', 'كورجيت', 'معرج'], index: 1 },
+    { tokens: ['tile', 'qarmid', 'قرميد'], index: 2 },
+    { tokens: ['polycarbonate', 'بولي كربونايت', 'بولي كربونيت'], index: 3 },
+    { tokens: ['gutter', 'مجرى مطر'], index: 4 },
+    { tokens: ['accessor', 'ridge', 'flashing', 'ملحق', 'طلمبوش', 'ذرو', 'إكسسوار'], index: 5 },
+    { tokens: ['complete', 'system', 'متكامل'], index: 6 },
+];
+
+function normalizeUnitText(value: string): string {
+    return value.trim().toLowerCase().replace(/\s+/g, '').replace(/مم/g, 'mm');
+}
+
+function findMatchedOption(candidate: string | undefined, options: string[]): string | null {
+    if (!candidate || !candidate.trim() || options.length === 0) return null;
+    const trimmed = candidate.trim();
+    const lower = trimmed.toLowerCase();
+    const normalized = normalizeUnitText(trimmed);
+
+    const exact = options.find((opt) => opt.trim().toLowerCase() === lower);
+    if (exact) return exact;
+
+    const normalizedExact = options.find((opt) => normalizeUnitText(opt) === normalized);
+    if (normalizedExact) return normalizedExact;
+
+    const prefix = options.find((opt) => {
+        const optLower = opt.trim().toLowerCase();
+        return optLower.startsWith(lower) || normalizeUnitText(opt).startsWith(normalized);
+    });
+    if (prefix) return prefix;
+
+    const substring = options.find((opt) => {
+        const optLower = opt.trim().toLowerCase();
+        return optLower.includes(lower) || normalizeUnitText(opt).includes(normalized);
+    });
+    return substring ?? null;
+}
+
+function resolveProductOption(
+    candidate: string | undefined,
+    options: string[],
+    fallback: string,
+): string {
+    const directMatch = findMatchedOption(candidate, options);
+    if (directMatch) return directMatch;
+
+    if (candidate && candidate.trim() && options.length > 0) {
+        const lower = candidate.trim().toLowerCase();
+        for (const group of PRODUCT_KEYWORD_GROUPS) {
+            if (group.tokens.some((token) => lower.includes(token))) {
+                const keywordOption = options.find((opt) =>
+                    group.tokens.some((token) => opt.toLowerCase().includes(token)),
+                );
+                if (keywordOption) return keywordOption;
+                if (options[group.index]) return options[group.index];
+            }
+        }
+    }
+
+    return fallback;
+}
+
+function translateSelectValue(
+    currentValue: string,
+    prevOptions: string[],
+    nextOptions: string[],
+    fallbackIndex = 0,
+): string {
+    const fallback = nextOptions[fallbackIndex] ?? nextOptions[0] ?? '';
+    if (!currentValue) return fallback;
+
+    const prevIndex = prevOptions.indexOf(currentValue);
+    if (prevIndex >= 0 && nextOptions[prevIndex]) {
+        return nextOptions[prevIndex];
+    }
+    if (nextOptions.includes(currentValue)) {
+        return currentValue;
+    }
+    return prevOptions.includes(currentValue) ? fallback : currentValue;
+}
+
+/**
+ * Builds or updates quote modal form defaults on initial open, prefill change, or language switch
+ * while preserving user-entered contact text and custom selections.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildInitialQuoteFormState(
+    labels: QuoteFormLabels,
+    prefill?: QuotePrefillInput,
+    previous?: {
+        formData: QuoteFormData;
+        labels: QuoteFormLabels;
+    },
+): QuoteFormData {
+    const defaultThicknessIdx = labels.thicknesses.length > 1 ? 1 : 0;
+
+    if (!previous) {
+        return {
+            name: '',
+            company: '',
+            phone: '',
+            whatsapp: '',
+            projectType: labels.projectTypes[0] ?? '',
+            governorate: labels.governorates[0] ?? '',
+            product: resolveProductOption(prefill?.product, labels.products, labels.products[0] ?? ''),
+            quantity: '',
+            dimensions: '',
+            thickness:
+                findMatchedOption(prefill?.thickness, labels.thicknesses) ??
+                labels.thicknesses[defaultThicknessIdx] ??
+                '',
+            color: findMatchedOption(prefill?.color, labels.colors) ?? labels.colors[0] ?? '',
+            notes: '',
+        };
+    }
+
+    const prevData = previous.formData;
+    const prevLabels = previous.labels;
+
+    const translatedProduct = translateSelectValue(
+        prevData.product,
+        prevLabels.products,
+        labels.products,
+        0,
+    );
+    const translatedThickness = translateSelectValue(
+        prevData.thickness,
+        prevLabels.thicknesses,
+        labels.thicknesses,
+        defaultThicknessIdx,
+    );
+    const translatedColor = translateSelectValue(prevData.color, prevLabels.colors, labels.colors, 0);
+
+    return {
+        ...prevData,
+        projectType: translateSelectValue(
+            prevData.projectType,
+            prevLabels.projectTypes,
+            labels.projectTypes,
+            0,
+        ),
+        governorate: translateSelectValue(
+            prevData.governorate,
+            prevLabels.governorates,
+            labels.governorates,
+            0,
+        ),
+        product: prefill?.product
+            ? resolveProductOption(prefill.product, labels.products, translatedProduct)
+            : translatedProduct,
+        thickness: prefill?.thickness
+            ? findMatchedOption(prefill.thickness, labels.thicknesses) ?? translatedThickness
+            : translatedThickness,
+        color: prefill?.color
+            ? findMatchedOption(prefill.color, labels.colors) ?? translatedColor
+            : translatedColor,
+    };
+}
+
+function formatQuoteMessageText(formData: QuoteFormData, language: 'en' | 'ar'): string {
+    if (language === 'en') {
+        return (
+            `*Official Quote Request - Kanana Roof*\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `👤 *Name:* ${formData.name.trim() || '-'}\n` +
+            `🏢 *Company:* ${formData.company.trim() || '-'}\n` +
+            `📞 *Phone:* ${formData.phone.trim() || '-'}\n` +
+            `💬 *WhatsApp:* ${formData.whatsapp.trim() || formData.phone.trim() || '-'}\n` +
+            `📍 *Governorate:* ${formData.governorate}\n` +
+            `🏗️ *Project Type:* ${formData.projectType}\n` +
+            `📦 *Product:* ${formData.product}\n` +
+            `📏 *Quantity:* ${formData.quantity.trim() || '-'}\n` +
+            `📐 *Dimensions:* ${formData.dimensions.trim() || '-'}\n` +
+            `🛡️ *Thickness:* ${formData.thickness}\n` +
+            `🎨 *Color:* ${formData.color}\n` +
+            `📝 *Notes:* ${formData.notes.trim() || 'No additional notes'}\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `Sent from Kanana Roof official website`
+        );
+    }
+
+    return (
+        `*طلب عرض سعر رسمي - كنانة رووف (Kanana Roof)*\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `👤 *الاسم:* ${formData.name.trim() || '-'}\n` +
+        `🏢 *الشركة/المنشأة:* ${formData.company.trim() || '-'}\n` +
+        `📞 *الهاتف:* ${formData.phone.trim() || '-'}\n` +
+        `💬 *الواتساب:* ${formData.whatsapp.trim() || formData.phone.trim() || '-'}\n` +
+        `📍 *المحافظة:* ${formData.governorate}\n` +
+        `🏗️ *نوع المشروع:* ${formData.projectType}\n` +
+        `📦 *المنتج المطلوب:* ${formData.product}\n` +
+        `📏 *الكمية:* ${formData.quantity.trim() || '-'}\n` +
+        `📐 *المقاسات والأبعاد:* ${formData.dimensions.trim() || '-'}\n` +
+        `🛡️ *السُمك:* ${formData.thickness}\n` +
+        `🎨 *اللون:* ${formData.color}\n` +
+        `📝 *ملاحظات/المخطط:* ${formData.notes.trim() || 'لا توجد ملاحظات إضافية'}\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `مرسل من موقع كنانة رووف الرسمي`
+    );
+}
+
+function defaultOpenTarget(url: string, channel: QuoteChannel): void {
+    if (typeof window === 'undefined') return;
+    if (channel === 'whatsapp') {
+        window.open(url, '_blank', 'noopener,noreferrer');
+    } else {
+        window.location.href = url;
+    }
+}
+
+/**
+ * Validates required quote fields, persists the lead via Supabase (non-blocking on failure/timeout),
+ * and opens the normalized WhatsApp or Email handoff channel.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export async function executeQuoteSubmission(
+    options: QuoteSubmissionOptions,
+): Promise<QuoteSubmissionResult> {
+    const {
+        formData,
+        channel,
+        language,
+        contactInfo,
+        submitInquiry = submitQuoteInquiry,
+        openTarget = defaultOpenTarget,
+    } = options;
+
+    const trimmedName = formData.name.trim();
+    const trimmedPhone = formData.phone.trim();
+    const trimmedQuantity = formData.quantity.trim();
+
+    if (!trimmedName) {
+        return {
+            ok: false,
+            error:
+                language === 'ar'
+                    ? 'يرجى إدخال الاسم بالكامل.'
+                    : 'Please enter your full name.',
+        };
+    }
+    if (!trimmedPhone) {
+        return {
+            ok: false,
+            error:
+                language === 'ar'
+                    ? 'يرجى إدخال رقم الهاتف للتواصل.'
+                    : 'Please enter your contact phone number.',
+        };
+    }
+    if (!trimmedQuantity) {
+        return {
+            ok: false,
+            error:
+                language === 'ar'
+                    ? 'يرجى إدخال الكمية التقريبية المطلوبة.'
+                    : 'Please enter the estimated quantity.',
+        };
+    }
+
+    let savedToDb = false;
+    try {
+        const dbRes = await submitInquiry({
+            source: 'quote_modal',
+            name: trimmedName,
+            company: formData.company.trim() || null,
+            phone: trimmedPhone,
+            whatsapp: formData.whatsapp.trim() || trimmedPhone || null,
+            governorate: formData.governorate || null,
+            project_type: formData.projectType || null,
+            product: formData.product || null,
+            quantity: trimmedQuantity,
+            dimensions: formData.dimensions.trim() || null,
+            thickness: formData.thickness || null,
+            color: formData.color || null,
+            notes: formData.notes.trim() || null,
+        });
+        savedToDb = Boolean(dbRes.ok);
+    } catch {
+        savedToDb = false;
+    }
+
+    const messageText = formatQuoteMessageText(formData, language);
+    let targetUrl: string;
+
+    if (channel === 'whatsapp') {
+        const rawWa = contactInfo.whatsapp || contactInfo.phone || FALLBACK_WHATSAPP;
+        targetUrl =
+            buildWhatsAppHref(rawWa, messageText) || buildWhatsAppHref(FALLBACK_WHATSAPP, messageText);
+    } else {
+        const recipient = contactInfo.email.trim() || FALLBACK_EMAIL;
+        const subjectLabel = language === 'ar' ? 'طلب عرض سعر جديد' : 'New Quote Request';
+        const subject = encodeURIComponent(
+            `${subjectLabel} - ${formData.company.trim() || trimmedName}`,
+        );
+        const body = encodeURIComponent(messageText);
+        targetUrl = `mailto:${recipient}?subject=${subject}&body=${body}`;
+    }
+
+    openTarget(targetUrl, channel);
+
+    return {
+        ok: true,
+        openedChannel: channel,
+        openedUrl: targetUrl,
+        savedToDb,
+    };
+}
 
 const QuoteModal: React.FC = () => {
     const { language } = useLanguage();
     const { isOpen, closeQuoteModal, prefill } = useQuote();
-    const t = content[language].quote;
-    const info = content[language].contact.info;
+    const { data } = useSiteData();
+    const t = data[language].quote;
+    const info = data[language].contact.info;
 
-    const [formData, setFormData] = useState({
-        name: '',
-        company: '',
-        phone: '',
-        whatsapp: '',
-        projectType: t.projectTypes[0],
-        governorate: t.governorates[0],
-        product: prefill.product || t.products[0],
-        quantity: '',
-        dimensions: '',
-        thickness: prefill.thickness || t.thicknesses[1],
-        color: prefill.color || t.colors[0],
-        notes: ''
-    });
+    const [formData, setFormData] = useState<QuoteFormData>(() =>
+        buildInitialQuoteFormState(t, prefill),
+    );
 
     const [submitted, setSubmitted] = useState(false);
-    const [prevPrefill, setPrevPrefill] = useState(prefill);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [validationError, setValidationError] = useState<string | null>(null);
+    const pendingChannelRef = useRef<QuoteChannel>('whatsapp');
+    const [prevSync, setPrevSync] = useState({ prefill, t, isOpen });
 
-    if (prefill !== prevPrefill) {
-        setPrevPrefill(prefill);
-        if (prefill.product) {
-            setFormData(prev => ({
-                ...prev,
-                product: prefill.product || prev.product,
-                thickness: prefill.thickness || prev.thickness,
-                color: prefill.color || prev.color,
-            }));
+    if (prefill !== prevSync.prefill || t !== prevSync.t || isOpen !== prevSync.isOpen) {
+        const prefillChanged = prefill !== prevSync.prefill;
+        const labelsChanged = t !== prevSync.t;
+        const openedNow = isOpen && !prevSync.isOpen;
+        const prevLabels = prevSync.t;
+
+        setPrevSync({ prefill, t, isOpen });
+
+        if (openedNow) {
+            setSubmitted(false);
+            setValidationError(null);
+        }
+
+        if (prefillChanged || labelsChanged) {
+            setFormData((prev) =>
+                buildInitialQuoteFormState(t, prefillChanged ? prefill : undefined, {
+                    formData: prev,
+                    labels: prevLabels,
+                }),
+            );
         }
     }
 
@@ -52,60 +414,71 @@ const QuoteModal: React.FC = () => {
 
     if (!isOpen) return null;
 
+    const handleClose = () => {
+        setSubmitted(false);
+        setValidationError(null);
+        closeQuoteModal();
+    };
+
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
+        if (validationError) setValidationError(null);
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
-    const formatMessageText = () => {
-        return (
-            `*طلب عرض سعر رسمي - كنانة رووف (Kanana Roof)*\n` +
-            `━━━━━━━━━━━━━━━━━━━━\n` +
-            `👤 *الاسم:* ${formData.name || '-'}\n` +
-            `🏢 *الشركة/المنشأة:* ${formData.company || '-'}\n` +
-            `📞 *الهاتف:* ${formData.phone || '-'}\n` +
-            `💬 *الواتساب:* ${formData.whatsapp || formData.phone || '-'}\n` +
-            `📍 *المحافظة:* ${formData.governorate}\n` +
-            `🏗️ *نوع المشروع:* ${formData.projectType}\n` +
-            `📦 *المنتج المطلوب:* ${formData.product}\n` +
-            `📏 *الكمية:* ${formData.quantity || '-'}\n` +
-            `📐 *المقاسات والأبعاد:* ${formData.dimensions || '-'}\n` +
-            `🛡️ *السُمك:* ${formData.thickness}\n` +
-            `🎨 *اللون:* ${formData.color}\n` +
-            `📝 *ملاحظات/المخطط:* ${formData.notes || 'لا توجد ملاحظات إضافية'}\n` +
-            `━━━━━━━━━━━━━━━━━━━━\n` +
-            `مرسل من موقع كنانة رووف الرسمي`
-        );
-    };
-
-    const handleWhatsAppSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        const text = encodeURIComponent(formatMessageText());
-        const phone = "201222522624";
-        const url = `https://wa.me/${phone}?text=${text}`;
-        window.open(url, '_blank');
-        setSubmitted(true);
-    };
+        if (isSubmitting) return;
 
-    const handleEmailSubmit = (e: React.FormEvent) => {
-        e.preventDefault();
-        const subject = encodeURIComponent(`طلب عرض سعر جديد - ${formData.company || formData.name}`);
-        const body = encodeURIComponent(formatMessageText());
-        const mailtoUrl = `mailto:${info.email}?subject=${subject}&body=${body}`;
-        window.location.href = mailtoUrl;
-        setSubmitted(true);
+        const channel = pendingChannelRef.current;
+        setValidationError(null);
+        setIsSubmitting(true);
+
+        try {
+            const result = await executeQuoteSubmission({
+                formData,
+                channel,
+                language,
+                contactInfo: {
+                    whatsapp: info.whatsapp,
+                    phone: info.phone,
+                    email: info.email,
+                },
+            });
+
+            if (!result.ok) {
+                setValidationError(
+                    result.error ??
+                        (language === 'ar'
+                            ? 'يرجى استكمال البيانات المطلوبة.'
+                            : 'Please complete all required fields.'),
+                );
+                return;
+            }
+
+            setSubmitted(true);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
+            onClick={handleClose}
+        >
             <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="quote-modal-title"
                 className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl overflow-hidden border border-gray-100 max-h-[92vh] flex flex-col"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
                 <div className="bg-gradient-to-r from-terracotta-600 to-terracotta-500 text-white p-5 sm:p-6 relative shrink-0">
                     <button
-                        onClick={closeQuoteModal}
+                        type="button"
+                        onClick={handleClose}
                         className="absolute top-4 ltr:right-4 rtl:left-4 text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors"
                         aria-label={t.close}
                     >
@@ -116,7 +489,7 @@ const QuoteModal: React.FC = () => {
                             <Layers size={26} className="text-white" />
                         </div>
                         <div>
-                            <h2 className="text-xl sm:text-2xl font-bold">{t.modalTitle}</h2>
+                            <h2 id="quote-modal-title" className="text-xl sm:text-2xl font-bold">{t.modalTitle}</h2>
                             <p className="text-xs sm:text-sm text-white/90 mt-0.5">{t.modalSubtitle}</p>
                         </div>
                     </div>
@@ -131,10 +504,8 @@ const QuoteModal: React.FC = () => {
                         <p className="text-gray-600 max-w-md mx-auto">{t.successDesc}</p>
                         <div className="pt-4">
                             <button
-                                onClick={() => {
-                                    setSubmitted(false);
-                                    closeQuoteModal();
-                                }}
+                                type="button"
+                                onClick={handleClose}
                                 className="px-6 py-2.5 bg-terracotta-600 hover:bg-terracotta-700 text-white font-medium rounded-lg transition-colors"
                             >
                                 {t.close}
@@ -142,7 +513,15 @@ const QuoteModal: React.FC = () => {
                         </div>
                     </div>
                 ) : (
-                    <form className="p-5 sm:p-8 space-y-6 overflow-y-auto">
+                    <form onSubmit={handleSubmit} noValidate className="p-5 sm:p-8 space-y-6 overflow-y-auto">
+                        {validationError && (
+                            <div
+                                role="alert"
+                                className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold"
+                            >
+                                {validationError}
+                            </div>
+                        )}
                         {/* Section 1: Client & Enterprise Info */}
                         <div className="space-y-4">
                             <h4 className="text-xs font-bold uppercase tracking-wider text-terracotta-600 flex items-center gap-2">
@@ -346,21 +725,27 @@ const QuoteModal: React.FC = () => {
                         {/* Submission Buttons */}
                         <div className="pt-4 flex flex-col sm:flex-row gap-3">
                             <button
-                                type="button"
-                                onClick={handleWhatsAppSubmit}
-                                className="flex-1 inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-lg shadow-green-600/20 hover:scale-[1.01]"
+                                type="submit"
+                                disabled={isSubmitting}
+                                onClick={() => {
+                                    pendingChannelRef.current = 'whatsapp';
+                                }}
+                                className="flex-1 inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] disabled:opacity-60 text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-lg shadow-green-600/20 hover:scale-[1.01]"
                             >
                                 <MessageCircle size={20} />
-                                <span>{t.submitWhatsApp}</span>
+                                <span>{isSubmitting ? t.submitting : t.submitWhatsApp}</span>
                             </button>
 
                             <button
-                                type="button"
-                                onClick={handleEmailSubmit}
-                                className="flex-1 inline-flex items-center justify-center gap-2 bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-lg shadow-terracotta-600/20 hover:scale-[1.01]"
+                                type="submit"
+                                disabled={isSubmitting}
+                                onClick={() => {
+                                    pendingChannelRef.current = 'email';
+                                }}
+                                className="flex-1 inline-flex items-center justify-center gap-2 bg-terracotta-600 hover:bg-terracotta-700 disabled:opacity-60 text-white font-bold py-3.5 px-6 rounded-xl transition-all shadow-lg shadow-terracotta-600/20 hover:scale-[1.01]"
                             >
                                 <Mail size={20} />
-                                <span>{t.submitEmail}</span>
+                                <span>{isSubmitting ? t.submitting : t.submitEmail}</span>
                             </button>
                         </div>
                     </form>

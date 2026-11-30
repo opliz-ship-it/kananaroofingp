@@ -2,17 +2,19 @@ import React from 'react';
 import SEO from '../components/SEO';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
 import { CheckCircle, Calculator, FileDown } from 'lucide-react';
 
 const About: React.FC = () => {
     const { language } = useLanguage();
     const { openQuoteModal } = useQuote();
-    const text = content[language];
+    const { data } = useSiteData();
+    const text = data[language];
+    const isExternalCatalog = /^https?:\/\//i.test(text.catalogPdfUrl);
 
     return (
-        <div className="pt-20">
-            <SEO lang={language} />
+        <div>
+            <SEO lang={language} page="about" />
             {/* Header */}
             <section className="bg-gradient-to-r from-terracotta-600 to-terracotta-500 py-16 text-white text-center">
                 <div className="container mx-auto px-4 max-w-4xl">
@@ -98,8 +100,10 @@ const About: React.FC = () => {
                                 <span>{text.nav.quote}</span>
                             </button>
                             <a
-                                href="/kanana-roofing-catalog.pdf"
-                                download
+                                href={text.catalogPdfUrl}
+                                download={!isExternalCatalog ? '' : undefined}
+                                target={isExternalCatalog ? '_blank' : undefined}
+                                rel={isExternalCatalog ? 'noreferrer' : undefined}
                                 className="inline-flex items-center gap-2 bg-white hover:bg-gray-100 text-gray-800 border border-gray-200 font-bold px-8 py-4 rounded-xl shadow-sm transition-all"
                             >
                                 <FileDown size={20} className="text-terracotta-600" />

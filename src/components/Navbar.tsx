@@ -3,14 +3,15 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import Link from './Link';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
 import { Menu, X, Globe, Calculator } from 'lucide-react';
-import logo from '../assets/logo.png';
 
 const Navbar: React.FC = () => {
     const { language } = useLanguage();
     const { openQuoteModal } = useQuote();
-    const text = content[language].nav;
+    const { data } = useSiteData();
+    const site = data[language];
+    const text = site.nav;
     const [isOpen, setIsOpen] = useState(false);
     const location = useLocation();
     const navigate = useNavigate();
@@ -54,10 +55,12 @@ const Navbar: React.FC = () => {
             <div className="container mx-auto px-4 flex justify-between items-center">
                 {/* Logo */}
                 <Link to="/" className="flex items-center gap-3 group" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-                    <img src={logo} alt="Kanana Roof" className="h-12 w-auto object-contain" />
+                    {site.media.brand_logo && (
+                        <img src={site.media.brand_logo} alt={site.companyName} className="h-12 w-auto object-contain" />
+                    )}
                     <div className="flex flex-col">
                         <span className="text-xl font-bold text-terracotta-600 group-hover:text-terracotta-500 transition-colors leading-tight">
-                            {content[language].companyName}
+                            {site.companyName}
                         </span>
                         <span className="text-[10px] text-gray-500 tracking-wider font-medium hidden sm:block">
                             {language === 'ar' ? 'مصنع ألواح الأسقف - السادات' : 'UPVC Roofing Factory'}

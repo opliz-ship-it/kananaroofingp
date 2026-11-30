@@ -2,59 +2,252 @@ import React, { useState } from 'react';
 import SEO from '../components/SEO';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
+import { buildWhatsAppHref, submitQuoteInquiry } from '../lib/supabase';
 import { Phone, Mail, MapPin, Clock, MessageCircle, Calculator, CheckCircle2 } from 'lucide-react';
+
+export interface ContactFormData {
+    name: string;
+    company: string;
+    email: string;
+    phone: string;
+    projectType: string;
+    message: string;
+}
+
+export interface ContactSubmissionOptions {
+    formState: ContactFormData;
+    language: 'en' | 'ar';
+    contactInfo: {
+        whatsapp: string;
+        phone: string;
+    };
+    submitInquiry?: typeof submitQuoteInquiry;
+    openTarget?: (url: string) => void;
+}
+
+export interface ContactSubmissionResult {
+    ok: boolean;
+    error?: string;
+    openedChannel?: 'whatsapp';
+    openedUrl?: string;
+    savedToDb?: boolean;
+}
+
+const FALLBACK_WHATSAPP = '+201222522624';
+
+function formatContactMessageText(formState: ContactFormData, language: 'en' | 'ar'): string {
+    if (language === 'en') {
+        return (
+            `*New Website Contact Inquiry - Kanana Roof*\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `👤 *Name:* ${formState.name.trim()}\n` +
+            `🏢 *Company:* ${formState.company.trim() || '-'}\n` +
+            `📞 *Phone:* ${formState.phone.trim()}\n` +
+            `✉️ *Email:* ${formState.email.trim() || '-'}\n` +
+            `🏗️ *Project Type:* ${formState.projectType}\n` +
+            `📝 *Message:* ${formState.message.trim()}\n` +
+            `━━━━━━━━━━━━━━━━━━━━`
+        );
+    }
+
+    return (
+        `*رسالة جديدة عبر نموذج اتصل بنا بالموقع*\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `👤 *الاسم:* ${formState.name.trim()}\n` +
+        `🏢 *الشركة:* ${formState.company.trim() || '-'}\n` +
+        `📞 *الهاتف:* ${formState.phone.trim()}\n` +
+        `✉️ *البريد:* ${formState.email.trim() || '-'}\n` +
+        `🏗️ *نوع المشروع:* ${formState.projectType}\n` +
+        `📝 *الرسالة:* ${formState.message.trim()}\n` +
+        `━━━━━━━━━━━━━━━━━━━━`
+    );
+}
+
+function defaultOpenWhatsApp(url: string): void {
+    if (typeof window !== 'undefined') {
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
+}
+
+/**
+ * Validates required contact fields, persists the inquiry via Supabase (non-blocking on failure/timeout),
+ * and opens the normalized WhatsApp chat link.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export async function executeContactSubmission(
+    options: ContactSubmissionOptions,
+): Promise<ContactSubmissionResult> {
+    const {
+        formState,
+        language,
+        contactInfo,
+        submitInquiry = submitQuoteInquiry,
+        openTarget = defaultOpenWhatsApp,
+    } = options;
+
+    const trimmedName = formState.name.trim();
+    const trimmedPhone = formState.phone.trim();
+    const trimmedMessage = formState.message.trim();
+
+    if (!trimmedName) {
+        return {
+            ok: false,
+            error: language === 'ar' ? 'يرجى إدخال الاسم.' : 'Please enter your name.',
+        };
+    }
+    if (!trimmedPhone) {
+        return {
+            ok: false,
+            error: language === 'ar' ? 'يرجى إدخال رقم الهاتف.' : 'Please enter your phone number.',
+        };
+    }
+    if (!trimmedMessage) {
+        return {
+            ok: false,
+            error:
+                language === 'ar'
+                    ? 'يرجى كتابة الرسالة أو تفاصيل الطلب.'
+                    : 'Please enter your message or inquiry details.',
+        };
+    }
+
+    let savedToDb = false;
+    try {
+        const dbRes = await submitInquiry({
+            source: 'contact_form',
+            name: trimmedName,
+            company: formState.company.trim() || null,
+            phone: trimmedPhone,
+            whatsapp: trimmedPhone || null,
+            email: formState.email.trim() || null,
+            project_type: formState.projectType || null,
+            notes: trimmedMessage,
+        });
+        savedToDb = Boolean(dbRes.ok);
+    } catch {
+        savedToDb = false;
+    }
+
+    const msgText = formatContactMessageText(formState, language);
+    const rawWa = contactInfo.whatsapp || contactInfo.phone || FALLBACK_WHATSAPP;
+    const targetUrl =
+        buildWhatsAppHref(rawWa, msgText) || buildWhatsAppHref(FALLBACK_WHATSAPP, msgText);
+
+    openTarget(targetUrl);
+
+    return {
+        ok: true,
+        openedChannel: 'whatsapp',
+        openedUrl: targetUrl,
+        savedToDb,
+    };
+}
+
+function syncProjectTypeOnLanguageSwitch(
+    currentValue: string,
+    prevTypes: string[],
+    nextTypes: string[],
+): string {
+    const fallback = nextTypes[0] ?? '';
+    if (!currentValue) return fallback;
+    const idx = prevTypes.indexOf(currentValue);
+    if (idx >= 0 && nextTypes[idx]) return nextTypes[idx];
+    if (nextTypes.includes(currentValue)) return currentValue;
+    return prevTypes.includes(currentValue) ? fallback : currentValue;
+}
 
 const Contact: React.FC = () => {
     const { language } = useLanguage();
     const { openQuoteModal } = useQuote();
-    const text = content[language];
+    const { data } = useSiteData();
+    const text = data[language];
     const formLabels = text.contact.form;
     const info = text.contact.info;
+    const projectTypes = text.quote.projectTypes;
 
-    const [formState, setFormState] = useState({
+    const [formState, setFormState] = useState<ContactFormData>({
         name: '',
         company: '',
         email: '',
         phone: '',
-        projectType: text.quote.projectTypes[0],
+        projectType: projectTypes[0] ?? '',
         message: ''
     });
 
+    const [prevProjectTypes, setPrevProjectTypes] = useState(projectTypes);
     const [sent, setSent] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [validationError, setValidationError] = useState<string | null>(null);
+
+    if (projectTypes !== prevProjectTypes) {
+        const previous = prevProjectTypes;
+        setPrevProjectTypes(projectTypes);
+        setFormState((prev) => ({
+            ...prev,
+            projectType: syncProjectTypeOnLanguageSwitch(prev.projectType, previous, projectTypes),
+        }));
+    }
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
+        if (validationError) setValidationError(null);
         setFormState(prev => ({ ...prev, [name]: value }));
     };
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        const msg = 
-            `*رسالة جديدة عبر نموذج اتصل بنا بالموقع*\n` +
-            `━━━━━━━━━━━━━━━━━━━━\n` +
-            `👤 *الاسم:* ${formState.name}\n` +
-            `🏢 *الشركة:* ${formState.company || '-'}\n` +
-            `📞 *الهاتف:* ${formState.phone}\n` +
-            `✉️ *البريد:* ${formState.email || '-'}\n` +
-            `🏗️ *نوع المشروع:* ${formState.projectType}\n` +
-            `📝 *الرسالة:* ${formState.message}\n` +
-            `━━━━━━━━━━━━━━━━━━━━`;
-        
-        const url = `https://wa.me/${info.whatsapp.replace('+', '')}?text=${encodeURIComponent(msg)}`;
-        window.open(url, '_blank');
-        setSent(true);
+        if (isSubmitting) return;
+
+        setValidationError(null);
+        setIsSubmitting(true);
+
+        try {
+            const result = await executeContactSubmission({
+                formState,
+                language,
+                contactInfo: {
+                    whatsapp: info.whatsapp,
+                    phone: info.phone,
+                },
+            });
+
+            if (!result.ok) {
+                setValidationError(
+                    result.error ??
+                        (language === 'ar'
+                            ? 'يرجى استكمال الحقول المطلوبة.'
+                            : 'Please complete all required fields.'),
+                );
+                return;
+            }
+
+            setSent(true);
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
+    const directWhatsAppHref = buildWhatsAppHref(
+        info.whatsapp || info.phone || FALLBACK_WHATSAPP,
+        language === 'ar' ? 'السلام عليكم، أود التواصل مع إدارة مبيعات كنانة رووف' : 'Hello, inquiring about Kanana Roof UPVC Sheets',
+    );
+
+    const websiteHref = info.website
+        ? /^https?:\/\//i.test(info.website)
+            ? info.website
+            : `https://${info.website}`
+        : '';
+
     return (
-        <div className="pt-20">
-            <SEO lang={language} />
+        <div>
+            <SEO lang={language} page="contact" />
 
             {/* Header */}
             <section className="bg-gradient-to-r from-terracotta-600 to-terracotta-500 py-16 text-white text-center">
                 <div className="container mx-auto px-4 max-w-4xl">
                     <span className="text-xs font-bold uppercase tracking-wider bg-white/10 px-3 py-1 rounded-full inline-block mb-3">
-                        {content[language].companyOfficialName}
+                        {text.companyOfficialName}
                     </span>
                     <h1 className="text-3xl md:text-5xl font-extrabold mb-4">{text.contact.title}</h1>
                     <p className="text-lg md:text-xl opacity-90">{text.contact.subtitle}</p>
@@ -125,7 +318,7 @@ const Contact: React.FC = () => {
                                         </div>
                                         <div>
                                             <h4 className="font-bold text-gray-900">{language === 'en' ? 'Official Website' : 'الموقع الرسمي'}</h4>
-                                            <a href={`https://${info.website}`} target="_blank" rel="noreferrer" className="text-terracotta-600 hover:underline text-sm font-medium" dir="ltr">
+                                            <a href={websiteHref} target="_blank" rel="noreferrer" className="text-terracotta-600 hover:underline text-sm font-medium" dir="ltr">
                                                 {info.website}
                                             </a>
                                         </div>
@@ -135,7 +328,7 @@ const Contact: React.FC = () => {
 
                                 <div className="mt-8 pt-6 border-t border-gray-100 flex flex-col sm:flex-row gap-3">
                                     <a
-                                        href={`https://wa.me/${info.phone.replace('+', '')}?text=${encodeURIComponent(language === 'ar' ? 'السلام عليكم، أود التواصل مع إدارة مبيعات كنانة رووف' : 'Hello, inquiring about Kanana Roof UPVC Sheets')}`}
+                                        href={directWhatsAppHref}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="flex-1 inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold py-3 px-4 rounded-xl shadow-md transition-all text-sm"
@@ -158,7 +351,7 @@ const Contact: React.FC = () => {
                             {/* Google Map Box */}
                             <div className="bg-white p-2 rounded-2xl shadow-sm h-72 overflow-hidden border border-gray-100 relative">
                                 <iframe
-                                    src="https://maps.google.com/maps?q=Kanana+Roof+Sadat+City&t=&z=15&ie=UTF8&iwloc=&output=embed"
+                                    src={text.googleMapsEmbedUrl}
                                     width="100%"
                                     height="100%"
                                     style={{ border: 0 }}
@@ -196,7 +389,15 @@ const Contact: React.FC = () => {
                                     </button>
                                 </div>
                             ) : (
-                                <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+                                <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+                                    {validationError && (
+                                        <div
+                                            role="alert"
+                                            className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-semibold"
+                                        >
+                                            {validationError}
+                                        </div>
+                                    )}
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
                                             <label className="block text-xs font-bold text-gray-700 mb-1">{formLabels.name} *</label>
@@ -255,7 +456,7 @@ const Contact: React.FC = () => {
                                             onChange={handleChange}
                                             className="w-full px-3.5 py-2.5 rounded-lg border border-gray-300 text-sm focus:border-terracotta-500 focus:ring-2 focus:ring-terracotta-200 outline-none bg-white"
                                         >
-                                            {text.quote.projectTypes.map((pt, i) => (
+                                            {projectTypes.map((pt, i) => (
                                                 <option key={i} value={pt}>{pt}</option>
                                             ))}
                                         </select>
@@ -275,10 +476,11 @@ const Contact: React.FC = () => {
 
                                     <button 
                                         type="submit" 
-                                        className="bg-terracotta-600 text-white font-bold py-3.5 rounded-xl hover:bg-terracotta-700 transition-colors shadow-lg shadow-terracotta-600/30 flex items-center justify-center gap-2"
+                                        disabled={isSubmitting}
+                                        className="bg-terracotta-600 text-white font-bold py-3.5 rounded-xl hover:bg-terracotta-700 disabled:opacity-60 transition-colors shadow-lg shadow-terracotta-600/30 flex items-center justify-center gap-2"
                                     >
                                         <MessageCircle size={20} />
-                                        <span>{formLabels.submit}</span>
+                                        <span>{isSubmitting ? text.quote.submitting : formLabels.submit}</span>
                                     </button>
                                 </form>
                             )}

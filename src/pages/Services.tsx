@@ -2,17 +2,19 @@ import React from 'react';
 import SEO from '../components/SEO';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
 import { Calculator, FileDown } from 'lucide-react';
 
 const Services: React.FC = () => {
     const { language } = useLanguage();
     const { openQuoteModal } = useQuote();
-    const text = content[language];
+    const { data } = useSiteData();
+    const text = data[language];
+    const isExternalCatalog = /^https?:\/\//i.test(text.catalogPdfUrl);
 
     return (
-        <div className="pt-20">
-            <SEO lang={language} />
+        <div>
+            <SEO lang={language} page="services" />
             <section className="bg-gradient-to-r from-terracotta-600 to-terracotta-500 py-16 text-white text-center">
                 <div className="container mx-auto px-4 max-w-4xl">
                     <h1 className="text-4xl md:text-5xl font-extrabold mb-4">{text.services.title}</h1>
@@ -60,8 +62,10 @@ const Services: React.FC = () => {
                                 <span>{text.nav.quote}</span>
                             </button>
                             <a
-                                href="/kanana-roofing-catalog.pdf"
-                                download
+                                href={text.catalogPdfUrl}
+                                download={!isExternalCatalog ? '' : undefined}
+                                target={isExternalCatalog ? '_blank' : undefined}
+                                rel={isExternalCatalog ? 'noreferrer' : undefined}
                                 className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-8 py-3.5 rounded-xl transition-all"
                             >
                                 <FileDown size={18} className="text-terracotta-600" />

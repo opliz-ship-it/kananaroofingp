@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import SEO from '../components/SEO';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
+import { resolveAssetUrl } from '../data/staticProjects';
+import type { ProjectRow } from '../lib/supabase';
 import Link from '../components/Link';
 import { 
     CheckCircle, 
@@ -26,315 +28,33 @@ import {
     Eye,
     X
 } from 'lucide-react';
-import { client, urlFor } from '../client';
-import type { SanityImageSource } from '@sanity/image-url';
-import project1 from '../assets/project1.jpg';
-import project2 from '../assets/project2.jpg';
-import project3 from '../assets/project3.jpg';
-import project4 from '../assets/project4.jpg';
-import project5 from '../assets/project5.jpg';
-import project6 from '../assets/project6.jpg';
-import project7 from '../assets/project7.jpg';
-import project8 from '../assets/project8.jpg';
-import project9 from '../assets/project9.jpg';
-import project10 from '../assets/project10.jpg';
-import project11 from '../assets/project11.jpg';
-import project12 from '../assets/project12.jpg';
-import project13 from '../assets/project13.jpg';
-import project14 from '../assets/project14.jpg';
-import project15 from '../assets/project15.jpg';
-import project16 from '../assets/project16.jpg';
-import project17 from '../assets/project17.jpg';
-import heroBg from '../assets/hero-bg.jpg';
-
-export interface SanityProject {
-    _id: string;
-    titleEn?: string;
-    titleAr?: string;
-    descriptionEn?: string;
-    descriptionAr?: string;
-    category?: 'hangars' | 'farms' | 'warehouses' | 'canopies' | 'products';
-    tagAr?: string;
-    tagEn?: string;
-    locationAr?: string;
-    locationEn?: string;
-    image?: SanityImageSource;
-    img?: string;
-    isStatic?: boolean;
-}
-
 const Home = () => {
     const { language } = useLanguage();
     const { openQuoteModal } = useQuote();
-    const text = content[language];
+    const { data } = useSiteData();
+    const text = data[language];
     const isRTL = language === 'ar';
     const arrowIcon = isRTL ? <ChevronRight className="rotate-180" /> : <ChevronRight />;
 
-    const [sanityProjects, setSanityProjects] = useState<SanityProject[]>([]);
-    const [loading, setLoading] = useState(true);
     const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
     const [activeCategory, setActiveCategory] = useState<string>('all');
-    const [lightboxProject, setLightboxProject] = useState<SanityProject | null>(null);
+    const [lightboxProject, setLightboxProject] = useState<ProjectRow | null>(null);
 
-    const staticProjects: SanityProject[] = [
-        { 
-            _id: 'static-10', 
-            img: project10, 
-            titleAr: "مجمع مصانع عملاق - تغطية ألواح كنانة الحمراء", 
-            titleEn: "Mega Factory Complex — Terracotta UPVC Roofing", 
-            category: 'hangars',
-            tagAr: "ألواح UPVC سماكة 2.5 مم معالجة ASA",
-            tagEn: "2.5mm Heavy-Duty ASA UPVC",
-            locationAr: "المنطقة الصناعية - السادات",
-            locationEn: "Sadat City Industrial Zone",
-            descriptionAr: "تغطية جمالونات مصنع صناعي متكامل بمساحة تتجاوز 4,500 م² بألواح كنانة المقاومة للأحماض والعوامل الجوية.",
-            descriptionEn: "Complete industrial roofing spanning over 4,500 sqm with chemical and weather resistant Kanana UPVC sheets.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-2', 
-            img: project2, 
-            titleAr: "مزرعة دواجن كبرى - عزل حراري وصوتي ثلاثي", 
-            titleEn: "Commercial Poultry Farm — Triple Thermal Insulation", 
-            category: 'farms',
-            tagAr: "خفض درجات الحرارة حتى 10 درجات مئوية",
-            tagEn: "Cuts Heat by 10°C — 28 dB Sound Absorption",
-            locationAr: "طريق مصر إسكندرية الصحراوي",
-            locationEn: "Cairo-Alexandria Desert Road",
-            descriptionAr: "عزل كامل لحظائر الدواجن لحماية القطيع من الإجهاد الحراري مع عزل صوتي للأمطار والرياح لزيادة إنتاجية المزرعة.",
-            descriptionEn: "Full thermal and acoustic insulation protecting poultry from heat stress and severe rain noise.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-11', 
-            img: project11, 
-            titleAr: "مزرعة نموذجية - هناجر إنتاج داجني وحيواني", 
-            titleEn: "Modern Poultry & Livestock Agricultural Hangars", 
-            category: 'farms',
-            tagAr: "مقاومة 100% لأبخرة الأمونيا والرطوبة",
-            tagEn: "100% Immune to Ammonia & Moisture",
-            locationAr: "محافظة البحيرة - النوبارية",
-            locationEn: "Nubaria, Beheira",
-            descriptionAr: "تركيب ألواح كنانة المقاومة لغاز الأمونيا بدون أي صدأ أو تآكل مع إضاءة وعزل متكاملين.",
-            descriptionEn: "Installation of Kanana ammonia-immune sheets providing zero rust and superior interior climate.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-1', 
-            img: project1, 
-            titleAr: "مصنع أسمدة وكيماويات - مقاومة التآكل والأحماض", 
-            titleEn: "Chemical & Fertilizer Plant — Full Acid Resistance", 
-            category: 'hangars',
-            tagAr: "مقاوم للأحماض والقلويات والأملاح",
-            tagEn: "Resistant to Acids, Alkalis & Salts",
-            locationAr: "العين السخنة - المنطقة الاقتصادية",
-            locationEn: "Ain Sokhna Economic Zone",
-            descriptionAr: "البديل المثالي للصاج المعدني المتآكل في بيئات التصنيع الكيميائي والأسمدة ذات الانبعاثات الحارقة.",
-            descriptionEn: "The ultimate alternative to corroded metal sheets in harsh chemical and fertilizer manufacturing plants.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-3', 
-            img: project3, 
-            titleAr: "مستودعات تخزين لوجستي كبرى", 
-            titleEn: "Logistics Hub & Mega Storage Warehouses", 
-            category: 'warehouses',
-            tagAr: "أطوال مخصصة حتى 12 متراً لمنع التسريب",
-            tagEn: "Custom Cut Lengths up to 12m",
-            locationAr: "مدينة العاشر من رمضان",
-            locationEn: "10th of Ramadan City",
-            descriptionAr: "تغطية هناجر لوجستية بأطوال مخصصة حتى 12 متراً تلغي الوصلات العرضية وتضمن عدم تسريب مياه الأمطار نهائياً.",
-            descriptionEn: "Continuous sheet lengths up to 12 meters preventing leaks and protecting high-value stored inventory.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-12', 
-            img: project12, 
-            titleAr: "مظلات شحن ومستودعات تجارية ومواقف أسطول", 
-            titleEn: "Logistics Shade Canopy & Fleet Parking Structure", 
-            category: 'canopies',
-            tagAr: "حماية تامة من الأشعة فوق البنفسجية ASA",
-            tagEn: "ASA UV Weathering Shield",
-            locationAr: "مدينة 6 أكتوبر",
-            locationEn: "6th of October City",
-            descriptionAr: "مظلات واسعة بألواح UPVC زرقاء محمية بغلاف ASA السطحي المقاوم للبهتان وتغير الألوان.",
-            descriptionEn: "Wide-span architectural blue UPVC canopies engineered with ASA weatherable protective skin.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-4', 
-            img: project4, 
-            titleAr: "منشأة صناعية - تغطية UPVC بالكامل", 
-            titleEn: "Industrial Facility UPVC Complete Enclosure", 
-            category: 'hangars',
-            tagAr: "متانة عالية ضد الصدمات والرياح",
-            tagEn: "High Impact & Wind Load Resistance",
-            locationAr: "مدينة السادات - المنوفية",
-            locationEn: "Sadat City Industrial Park",
-            descriptionAr: "سقف UPVC من خام بيور 100% خالٍ من الريسيكل مع غلاف حماية ASA، يجمع بين المتانة الميكانيكية العالية والعزل الكهربائي التام لتأمين المنشآت الصناعية.",
-            descriptionEn: "100% virgin, recycle-free single-body UPVC roofing with an ASA surface shield combining structural durability with electrical non-conductivity.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-5', 
-            img: project5, 
-            titleAr: "حظيرة مواشي كبيرة - عزل متكامل للبيئة الحيوانية", 
-            titleEn: "Livestock Barn — Comprehensive Bio-Insulation", 
-            category: 'farms',
-            tagAr: "عزل صوتي يمنع هلع المواشي أثناء العواصف",
-            tagEn: "Sound Dampening for Livestock Comfort",
-            locationAr: "محافظة الإسماعيلية",
-            locationEn: "Ismailia Governorate",
-            descriptionAr: "تغطية مزارع الأبقار والمواشي بألواح كنانة لتخفيض درجات الحرارة وكتم أصوات الرعد والأمطار لبيئة إنتاجية مثالية.",
-            descriptionEn: "Optimal barn climate with Kanana sheets reducing stress and maintaining livestock productivity.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-8', 
-            img: project8, 
-            titleAr: "أعمال تركيب ألواح كنانة على الهياكل الفولاذية", 
-            titleEn: "On-Site UPVC Installation on Structural Steel Purlins", 
-            category: 'hangars',
-            tagAr: "سهولة وسرعة التركيب بمسامير محكمة",
-            tagEn: "Fast & Secure Purlin Fastening",
-            locationAr: "مشروع قيد التنفيذ - مدينة السادات",
-            locationEn: "Active Jobsite, Sadat City",
-            descriptionAr: "لقطة حية من موقع التركيب توضح خفة وزن الألواح وتثبيتها السهل على المسافات الهندسية للمدادات.",
-            descriptionEn: "Real jobsite capture demonstrating lightweight handling and precise fastening to structural purlins.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-6', 
-            img: project6, 
-            titleAr: "مشروع هنجر جمالون صناعي ضخم", 
-            titleEn: "Mega Industrial Steel Hangar Project", 
-            category: 'hangars',
-            tagAr: "تصميم مخصص للبحور الإنشائية الواسعة",
-            tagEn: "Engineered for Wide-Span Steel Frames",
-            locationAr: "مدينة برج العرب الجديدة",
-            locationEn: "New Borg El Arab City",
-            descriptionAr: "تغطية سقف جمالون بارتفاع شاهق وبحر واسع يقلل الأحمال الميتة على الأساسات الحديدية بنسبة تصل إلى 50%.",
-            descriptionEn: "High-clearance hangar roof slashing dead load on structural foundations by up to 50%.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-7', 
-            img: project7, 
-            titleAr: "كنانة رووف - سقف يعتمد عليه (اعتماد المصنع)", 
-            titleEn: "Kanana Roof — Certified Engineering Performance", 
-            category: 'canopies',
-            tagAr: "ضمان رسمي موثق لمدة 10 سنوات",
-            tagEn: "10-Year Documented Factory Warranty",
-            locationAr: "المصنع الرئيسي - مدينة السادات",
-            locationEn: "Main Factory, Sadat City",
-            descriptionAr: "شعار وهوية كنانة رووف المعبرة عن سقف يعتمد عليه في كبرى مشاريع مصر والشرق الأوسط.",
-            descriptionEn: "The official mark of Kanana Roof durability across prominent industrial and agricultural projects.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-9', 
-            img: project9, 
-            titleAr: "هيكل جمالون صناعي متطور قبل استكمال التغطية", 
-            titleEn: "Industrial Structural Steel Framework Prior to Cladding", 
-            category: 'hangars',
-            tagAr: "دعم فني لتحديد مسافات المدادات",
-            tagEn: "Purlin Pitch Consultation Support",
-            locationAr: "محافظة القليوبية",
-            locationEn: "Qalyubia Governorate",
-            descriptionAr: "تنسيق هندسي مباشر مع مهندسي الموقع لمطابقة مسافات المدادات مع سماكة ألواح UPVC المختارة.",
-            descriptionEn: "Direct engineering collaboration matching purlin spacing to the selected UPVC sheet thickness.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-13', 
-            img: project13, 
-            titleAr: "توريد ألواح كنانة رووف المعرجة - جاهزية الشحن المباشر", 
-            titleEn: "Kanana Corrugated UPVC Roofing Sheets — Dispatch Ready", 
-            category: 'products',
-            tagAr: "ألواح معالجة ASA - مقاومة للأشعة فوق البنفسجية",
-            tagEn: "ASA Treated - Full UV & Weather Shield",
-            locationAr: "مقر المصنع - المنطقة الصناعية الخامسة بالسادات",
-            locationEn: "Factory Yard - 5th Industrial Zone, Sadat City",
-            descriptionAr: "شحنات ألواح كنانة رووف الصفراء المعرجة مجهزة ومعبأة ومغلفة بأعلى معايير الأمان للتحميل المباشر إلى مواقع المشاريع.",
-            descriptionEn: "Bundles of yellow corrugated Kanana UPVC sheets securely palletized and inspected for direct delivery to project sites.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-14', 
-            img: project14, 
-            titleAr: "إكسسوارات وقطع ألواح كنانة رووف للجمالونات وذروة السقف", 
-            titleEn: "Kanana UPVC Ridge Caps & Flashing Accessories", 
-            category: 'products',
-            tagAr: "قطع تكميلية محكمة لمنع تسريب مياه الأمطار",
-            tagEn: "Complementary Ridge Caps for Leak-Proof Sealing",
-            locationAr: "مستودعات الإنتاج - مدينة السادات",
-            locationEn: "Production Storage, Sadat City",
-            descriptionAr: "تصنيع قطع الإكسسوارات والذروات وكفرات الزوايا من نفس خامة ألواح UPVC لضمان إحكام تام وعزل كامل للمياه والرياح.",
-            descriptionEn: "Factory-fabricated ridge caps and flashings engineered from identical UPVC resin ensuring seamless watertight integrity.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-15', 
-            img: project15, 
-            titleAr: "ألواح كنانة رووف الخضراء العازلة لمزارع الدواجن والجمالونات", 
-            titleEn: "Green Insulated UPVC Sheets for Poultry & Industrial Hangars", 
-            category: 'farms',
-            tagAr: "عزل حراري 28.5% ومقاومة تامة لغاز الأمونيا",
-            tagEn: "28.5% Thermal Reduction & 100% Ammonia Immune",
-            locationAr: "خطوط إنتاج المصنع - السادات",
-            locationEn: "Manufacturing Lines, Sadat City",
-            descriptionAr: "ألواح UPVC خضراء مميزة ومخصصة لبيئات الإنتاج الحيواني ومزارع الدواجن والهناجر لمقاومة غازات التخمر والرطوبة المرتفعة.",
-            descriptionEn: "Specialized green UPVC sheets engineered for agricultural poultry farms and high-humidity environments.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-16', 
-            img: project16, 
-            titleAr: "قطاع موجات وسماكات ألواح كنانة UPVC الخام البيور",
-            titleEn: "100% Virgin Recycle-Free UPVC Wave Profile & Thickness",
-            category: 'products',
-            tagAr: "خام بيور 100% بدون ريسيكل + حماية ASA - سماكات حتى 3.0 مم",
-            tagEn: "100% Virgin Recycle-Free + ASA Shield — Up to 3.0mm",
-            locationAr: "مختبر الجودة والإنتاج - السادات",
-            locationEn: "Quality & Testing Lab, Sadat City",
-            descriptionAr: "مقطع دقيق يوضح تموجات اللوح وتجانس خامة الـ UPVC البيور الخالية من الريسيكل تماماً مع غلاف حماية ASA السطحي الذي يضمن المتانة والصلابة لعشرات السنوات.",
-            descriptionEn: "Detailed profile cross-section demonstrating corrugation depth, homogeneous recycle-free virgin UPVC density, and genuine ASA weather skin.",
-            isStatic: true 
-        },
-        { 
-            _id: 'static-17', 
-            img: project17, 
-            titleAr: "تجهيز وتحميل طلبيات ألواح كنانة لكبرى المشاريع الهندسية", 
-            titleEn: "Heavy-Duty Bundles Prepared for Major Engineering Projects", 
-            category: 'warehouses',
-            tagAr: "أطوال مخصصة حتى 12 متراً وتحميل سريع",
-            tagEn: "Custom Lengths up to 12m with Rapid Loading",
-            locationAr: "ساحة التحميل المباشر - مدينة السادات",
-            locationEn: "Dispatch Yard, Sadat City",
-            descriptionAr: "رصات منتجات كنانة رووف جاهزة للتوزيع لكبرى شركات المقاولات والإنشاءات الصناعية بجميع محافظات مصر.",
-            descriptionEn: "Fully prepared consignments of Kanana roofing sheets ready for nationwide delivery to construction contractors.",
-            isStatic: true 
-        }
-    ];
-
-    useEffect(() => {
-        client.fetch<SanityProject[]>(`*[_type == "project"] | order(_createdAt desc)`)
-            .then((data) => {
-                if (data && data.length >= 10) {
-                    setSanityProjects(data);
-                }
-                setLoading(false);
-            })
-            .catch((err) => {
-                console.error("Error fetching projects for Home, using static fallback:", err);
-                setLoading(false);
-            });
-    }, []);
-
-    const rawProjects = sanityProjects.length >= 10 ? sanityProjects : staticProjects;
-    const activeProjects = activeCategory === 'all' 
-        ? rawProjects 
+    const rawProjects = text.projects;
+    const activeProjects = activeCategory === 'all'
+        ? rawProjects
         : rawProjects.filter(p => p.category === activeCategory);
+    const isExternalCatalog = /^https?:\/\//i.test(text.catalogPdfUrl);
+    const heroBgUrl = text.media.hero_bg;
+
+    const getTitle = (proj: ProjectRow) =>
+        isRTL ? (proj.title_ar || proj.title_en || 'مشروع منفذ') : (proj.title_en || proj.title_ar || 'Completed Project');
+    const getTag = (proj: ProjectRow) =>
+        isRTL ? (proj.tag_ar || proj.tag_en) : (proj.tag_en || proj.tag_ar);
+    const getLocation = (proj: ProjectRow) =>
+        isRTL ? (proj.location_ar || proj.location_en) : (proj.location_en || proj.location_ar);
+    const getDesc = (proj: ProjectRow) =>
+        isRTL ? (proj.description_ar || proj.description_en || '') : (proj.description_en || proj.description_ar || '');
 
     const toggleFaq = (index: number) => {
         setOpenFaqIndex(openFaqIndex === index ? null : index);
@@ -350,7 +70,7 @@ const Home = () => {
             case 'sound': return <VolumeX className="text-blue-500" size={24} />;
             case 'corrosion': return <ShieldCheck className="text-emerald-500" size={24} />;
             case 'fire': return <Flame className="text-rose-500" size={24} />;
-            case 'strength': return <ShieldCheck className="text-indigo-500" size={24} />;
+            case 'flexural': return <ShieldCheck className="text-indigo-500" size={24} />;
             case 'warranty': return <ShieldCheck className="text-terracotta-600" size={24} />;
             default: return <CheckCircle className="text-terracotta-500" size={24} />;
         }
@@ -358,14 +78,16 @@ const Home = () => {
 
     return (
         <div className="flex flex-col">
-            <SEO lang={language} />
+            <SEO lang={language} page="home" />
 
             {/* 1. Hero Section - Focused on UPVC Manufacturing & Supply */}
             <section 
                 id="hero" 
                 className="relative min-h-[90vh] flex items-center justify-center bg-industrial-light bg-cover bg-center bg-no-repeat py-20"
                 style={{ 
-                    backgroundImage: `linear-gradient(rgba(17, 24, 39, 0.75), rgba(17, 24, 39, 0.88)), url(${heroBg})` 
+                    backgroundImage: heroBgUrl
+                        ? `linear-gradient(rgba(17, 24, 39, 0.75), rgba(17, 24, 39, 0.88)), url(${heroBgUrl})`
+                        : 'linear-gradient(rgba(17, 24, 39, 0.88), rgba(17, 24, 39, 0.94))'
                 }}
             >
                 <div className="container mx-auto px-4 text-center z-10 max-w-5xl">
@@ -411,8 +133,10 @@ const Home = () => {
                         </a>
 
                         <a 
-                            href="/kanana-roofing-catalog.pdf" 
-                            download
+                            href={text.catalogPdfUrl} 
+                            download={!isExternalCatalog ? '' : undefined}
+                            target={isExternalCatalog ? '_blank' : undefined}
+                            rel={isExternalCatalog ? 'noreferrer' : undefined}
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-gray-300 hover:text-white px-6 py-4 rounded-xl font-medium transition-colors text-sm underline underline-offset-4"
                         >
                             <FileDown size={18} />
@@ -451,11 +175,84 @@ const Home = () => {
                                     <h3 className="text-lg font-extrabold text-gray-900 mb-2.5 spec-card-font">{spec.title}</h3>
                                     <div 
                                         className="inline-block bg-terracotta-50/90 px-3.5 py-1.5 rounded-lg text-sm font-bold text-terracotta-700 border border-terracotta-200/70 mb-3.5 leading-normal spec-badge-font"
-                                        dir="rtl"
+                                        dir={isRTL ? 'rtl' : 'ltr'}
                                     >
                                         {spec.value}
                                     </div>
-                                    <p className="text-sm text-gray-700 leading-relaxed spec-desc-font font-normal text-right" dir="rtl">{spec.desc}</p>
+                                    <p className="text-sm text-gray-700 leading-relaxed spec-desc-font font-normal text-start" dir={isRTL ? 'rtl' : 'ltr'}>{spec.desc}</p>
+
+                                    {spec.id === 'colors' && text.colorSwatches.length > 0 && (
+                                        <div className="mt-4 pt-3 border-t border-gray-200/70">
+                                            <p className="text-xs font-bold text-gray-500 mb-2.5">
+                                                {isRTL ? 'اختر لوناً لطلب عرض سعر:' : 'Select a color to request a quote:'}
+                                            </p>
+                                            <div className="flex flex-wrap gap-2.5">
+                                                {text.colorSwatches.map((swatch) => {
+                                                    const label = isRTL ? swatch.name_ar : swatch.name_en;
+                                                    const matchedQuoteColor =
+                                                        text.quote.colors.find(
+                                                            (opt) =>
+                                                                opt.toLowerCase().includes(swatch.name_en.toLowerCase()) ||
+                                                                opt.includes(swatch.name_ar),
+                                                        ) ??
+                                                        (isRTL
+                                                            ? `${swatch.name_ar} (${swatch.name_en})`
+                                                            : `${swatch.name_en} (${swatch.name_ar})`);
+                                                    return (
+                                                        <button
+                                                            key={swatch.id}
+                                                            type="button"
+                                                            onClick={() => openQuoteModal({ color: matchedQuoteColor })}
+                                                            title={label}
+                                                            aria-label={
+                                                                isRTL
+                                                                    ? `طلب عرض سعر باللون ${swatch.name_ar}`
+                                                                    : `Request quote in ${swatch.name_en}`
+                                                            }
+                                                            className="w-8 h-8 rounded-full border-2 border-gray-300 shadow-sm hover:scale-110 hover:border-terracotta-500 focus:outline-none focus:ring-2 focus:ring-terracotta-500 focus:ring-offset-2 transition-all cursor-pointer"
+                                                            style={{ backgroundColor: `#${swatch.hex_color}` }}
+                                                        />
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {spec.id === 'thickness' && text.thicknessChips.length > 0 && (
+                                        <div className="mt-4 pt-3 border-t border-gray-200/70">
+                                            <p className="text-xs font-bold text-gray-500 mb-2.5">
+                                                {isRTL ? 'اختر السُمك المطلوب:' : 'Select thickness for quote:'}
+                                            </p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {text.thicknessChips.map((chip) => {
+                                                    const fullLabel = isRTL ? chip.label_ar : chip.label_en;
+                                                    const shortLabel = fullLabel.split('(')[0]?.trim() || chip.id;
+                                                    const matchedQuoteThickness =
+                                                        text.quote.thicknesses.find((opt) => opt === fullLabel) ??
+                                                        text.quote.thicknesses.find((opt) =>
+                                                            opt.toLowerCase().includes(shortLabel.toLowerCase()),
+                                                        ) ??
+                                                        fullLabel;
+                                                    return (
+                                                        <button
+                                                            key={chip.id}
+                                                            type="button"
+                                                            onClick={() => openQuoteModal({ thickness: matchedQuoteThickness })}
+                                                            title={fullLabel}
+                                                            aria-label={
+                                                                isRTL
+                                                                    ? `طلب عرض سعر بسُمك ${fullLabel}`
+                                                                    : `Request quote for ${fullLabel}`
+                                                            }
+                                                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-terracotta-700 border border-terracotta-200 hover:bg-terracotta-600 hover:text-white hover:border-terracotta-600 transition-colors shadow-xs cursor-pointer"
+                                                        >
+                                                            {shortLabel}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         ))}
@@ -480,7 +277,7 @@ const Home = () => {
 
                         <div className="flex flex-col sm:flex-row gap-4 w-full lg:w-auto shrink-0">
                             <button
-                                onClick={() => openQuoteModal({ product: text.specs.specs[0].title })}
+                                onClick={() => openQuoteModal()}
                                 className="inline-flex items-center justify-center gap-2 bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold px-8 py-4 rounded-xl shadow-lg shadow-terracotta-600/30 transition-all hover:scale-105"
                             >
                                 <Calculator size={20} />
@@ -488,8 +285,10 @@ const Home = () => {
                             </button>
 
                             <a
-                                href="/kanana-roofing-catalog.pdf"
-                                download
+                                href={text.catalogPdfUrl}
+                                download={!isExternalCatalog ? '' : undefined}
+                                target={isExternalCatalog ? '_blank' : undefined}
+                                rel={isExternalCatalog ? 'noreferrer' : undefined}
                                 className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/20 font-medium px-6 py-4 rounded-xl transition-all"
                             >
                                 <FileDown size={18} />
@@ -533,10 +332,10 @@ const Home = () => {
                             {language === 'ar' ? 'معرض الأعمال والمشاريع المنفذة' : 'Executed Projects Gallery'}
                         </span>
                         <h2 className="text-3xl sm:text-4xl font-extrabold text-industrial-gray mb-4">
-                            {text.projects.title}
+                            {text.projectsSection.title}
                         </h2>
                         <p className="text-gray-600 text-base sm:text-lg leading-relaxed">
-                            {text.projects.desc}
+                            {text.projectsSection.desc}
                         </p>
                     </div>
 
@@ -568,97 +367,100 @@ const Home = () => {
                     </div>
 
                     {/* Featured Top Project (Hero Showcase when in All view) */}
-                    {activeCategory === 'all' && activeProjects.length > 0 && (
-                        <div className="mb-10 bg-white rounded-3xl overflow-hidden border border-gray-200/90 shadow-xl grid grid-cols-1 lg:grid-cols-12 group transition-all duration-300 hover:border-terracotta-500/50">
-                            <div className="lg:col-span-7 relative overflow-hidden aspect-video lg:aspect-auto min-h-[320px] bg-black">
-                                <img 
-                                    src={activeProjects[0].img || (activeProjects[0].image && urlFor(activeProjects[0].image).url())} 
-                                    alt={language === 'ar' ? activeProjects[0].titleAr : activeProjects[0].titleEn}
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                                />
-                                <div className="absolute top-4 ltr:left-4 rtl:right-4 bg-terracotta-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow-md flex items-center gap-1.5">
-                                    <Sparkles size={14} />
-                                    <span>{language === 'ar' ? 'مشروع رئيسي مميز' : 'Featured Flagship Project'}</span>
-                                </div>
-                                <button
-                                    onClick={() => setLightboxProject(activeProjects[0])}
-                                    className="absolute bottom-4 ltr:right-4 rtl:left-4 p-3 bg-white/90 hover:bg-white text-gray-900 rounded-xl shadow-lg transition-transform hover:scale-110 flex items-center gap-2 text-xs font-bold backdrop-blur-xs"
-                                    title={language === 'ar' ? 'معاينة بالحجم الكامل' : 'Zoom Image'}
-                                >
-                                    <Eye size={16} className="text-terracotta-600" />
-                                    <span>{language === 'ar' ? 'تكبير الصورة' : 'View Full Image'}</span>
-                                </button>
-                            </div>
-                            <div className="lg:col-span-5 p-8 lg:p-10 flex flex-col justify-between bg-gradient-to-br from-white to-gray-50/50">
-                                <div>
-                                    <div className="flex flex-wrap items-center gap-2 mb-3">
-                                        {activeProjects[0].tagAr && (
-                                            <span className="text-xs font-bold text-terracotta-700 bg-terracotta-50 border border-terracotta-100 px-3 py-1 rounded-md">
-                                                {language === 'ar' ? activeProjects[0].tagAr : activeProjects[0].tagEn}
-                                            </span>
-                                        )}
-                                        {activeProjects[0].locationAr && (
-                                            <span className="text-xs text-gray-500 flex items-center gap-1 bg-gray-100 px-2.5 py-1 rounded-md">
-                                                <MapPin size={12} className="text-gray-400" />
-                                                <span>{language === 'ar' ? activeProjects[0].locationAr : activeProjects[0].locationEn}</span>
-                                            </span>
-                                        )}
+                    {activeCategory === 'all' && activeProjects.length > 0 && (() => {
+                        const featured = activeProjects[0];
+                        const featuredImg = resolveAssetUrl(featured.image_url);
+                        const featuredTitle = getTitle(featured);
+                        const featuredTag = getTag(featured);
+                        const featuredLocation = getLocation(featured);
+                        const featuredDesc = getDesc(featured);
+
+                        return (
+                            <div className="mb-10 bg-white rounded-3xl overflow-hidden border border-gray-200/90 shadow-xl grid grid-cols-1 lg:grid-cols-12 group transition-all duration-300 hover:border-terracotta-500/50">
+                                <div className="lg:col-span-7 relative overflow-hidden aspect-video lg:aspect-auto min-h-[320px] bg-black">
+                                    {featuredImg ? (
+                                        <img 
+                                            src={featuredImg} 
+                                            alt={featuredTitle}
+                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                                        />
+                                    ) : (
+                                        <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-400 text-sm">
+                                            {isRTL ? 'لا توجد صورة' : 'No Image'}
+                                        </div>
+                                    )}
+                                    <div className="absolute top-4 ltr:left-4 rtl:right-4 bg-terracotta-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow-md flex items-center gap-1.5">
+                                        <Sparkles size={14} />
+                                        <span>{language === 'ar' ? 'مشروع رئيسي مميز' : 'Featured Flagship Project'}</span>
                                     </div>
-                                    <h3 className="text-2xl font-extrabold text-gray-900 mb-3 leading-snug">
-                                        {language === 'ar' ? activeProjects[0].titleAr : activeProjects[0].titleEn}
-                                    </h3>
-                                    <p className="text-gray-600 text-sm leading-relaxed mb-6">
-                                        {language === 'ar' ? activeProjects[0].descriptionAr : activeProjects[0].descriptionEn}
-                                    </p>
+                                    <button
+                                        onClick={() => setLightboxProject(featured)}
+                                        className="absolute bottom-4 ltr:right-4 rtl:left-4 p-3 bg-white/90 hover:bg-white text-gray-900 rounded-xl shadow-lg transition-transform hover:scale-110 flex items-center gap-2 text-xs font-bold backdrop-blur-xs"
+                                        title={language === 'ar' ? 'معاينة بالحجم الكامل' : 'Zoom Image'}
+                                    >
+                                        <Eye size={16} className="text-terracotta-600" />
+                                        <span>{language === 'ar' ? 'تكبير الصورة' : 'View Full Image'}</span>
+                                    </button>
                                 </div>
-                                <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-100">
-                                    <button
-                                        onClick={() => openQuoteModal({ product: activeProjects[0].titleAr || activeProjects[0].titleEn })}
-                                        className="inline-flex items-center gap-2 bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold px-6 py-3 rounded-xl transition-all shadow-md text-sm hover:scale-105"
-                                    >
-                                        <Calculator size={16} />
-                                        <span>{language === 'ar' ? 'طلب عرض سعر لمشروع مماثل' : 'Request Quote for Similar Project'}</span>
-                                    </button>
-                                    <button
-                                        onClick={() => setLightboxProject(activeProjects[0])}
-                                        className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-5 py-3 rounded-xl transition-colors text-sm"
-                                    >
-                                        <Eye size={16} />
-                                        <span>{language === 'ar' ? 'معاينة المشروع' : 'Inspect'}</span>
-                                    </button>
+                                <div className="lg:col-span-5 p-8 lg:p-10 flex flex-col justify-between bg-gradient-to-br from-white to-gray-50/50">
+                                    <div>
+                                        <div className="flex flex-wrap items-center gap-2 mb-3">
+                                            {featuredTag && (
+                                                <span className="text-xs font-bold text-terracotta-700 bg-terracotta-50 border border-terracotta-100 px-3 py-1 rounded-md">
+                                                    {featuredTag}
+                                                </span>
+                                            )}
+                                            {featuredLocation && (
+                                                <span className="text-xs text-gray-500 flex items-center gap-1 bg-gray-100 px-2.5 py-1 rounded-md">
+                                                    <MapPin size={12} className="text-gray-400" />
+                                                    <span>{featuredLocation}</span>
+                                                </span>
+                                            )}
+                                        </div>
+                                        <h3 className="text-2xl font-extrabold text-gray-900 mb-3 leading-snug">
+                                            {featuredTitle}
+                                        </h3>
+                                        <p className="text-gray-600 text-sm leading-relaxed mb-6">
+                                            {featuredDesc}
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-100">
+                                        <button
+                                            onClick={() => openQuoteModal({ product: featuredTitle })}
+                                            className="inline-flex items-center gap-2 bg-terracotta-600 hover:bg-terracotta-700 text-white font-bold px-6 py-3 rounded-xl transition-all shadow-md text-sm hover:scale-105"
+                                        >
+                                            <Calculator size={16} />
+                                            <span>{language === 'ar' ? 'طلب عرض سعر لمشروع مماثل' : 'Request Quote for Similar Project'}</span>
+                                        </button>
+                                        <button
+                                            onClick={() => setLightboxProject(featured)}
+                                            className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold px-5 py-3 rounded-xl transition-colors text-sm"
+                                        >
+                                            <Eye size={16} />
+                                            <span>{language === 'ar' ? 'معاينة المشروع' : 'Inspect'}</span>
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    )}
+                        );
+                    })()}
 
                     {/* Responsive Dynamic Projects Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {loading ? (
-                            Array.from({ length: 6 }).map((_, idx) => (
-                                <div key={`skeleton-${idx}`} className="animate-pulse bg-gray-200 rounded-2xl aspect-video w-full flex items-center justify-center">
-                                    <div className="h-4 bg-gray-300 rounded w-1/3"></div>
-                                </div>
-                            ))
+                        {activeProjects.length === 0 ? (
+                            <div className="col-span-full bg-white rounded-2xl border border-gray-200 p-12 text-center text-gray-500">
+                                {isRTL ? 'لا توجد مشاريع في هذا التصنيف حالياً.' : 'No projects available in this category.'}
+                            </div>
                         ) : (
                             (activeCategory === 'all' ? activeProjects.slice(1) : activeProjects).map((proj) => {
-                                const title = language === 'ar'
-                                    ? (proj.titleAr || proj.titleEn || 'مشروع منفذ')
-                                    : (proj.titleEn || proj.titleAr || 'Completed Project');
-                                
-                                let imgSrc = '';
-                                if (proj.isStatic && proj.img) {
-                                    imgSrc = proj.img;
-                                } else if (proj.image) {
-                                    try {
-                                        imgSrc = urlFor(proj.image).url();
-                                    } catch (e) {
-                                        console.error("Error building image URL:", e);
-                                    }
-                                }
+                                const title = getTitle(proj);
+                                const tag = getTag(proj);
+                                const location = getLocation(proj);
+                                const imgSrc = resolveAssetUrl(proj.image_url);
 
                                 return (
                                     <div 
-                                        key={proj._id} 
+                                        key={proj.id} 
                                         onClick={() => setLightboxProject(proj)}
                                         className="group relative overflow-hidden rounded-2xl aspect-4/3 bg-gray-900 shadow-md hover:shadow-2xl transition-all duration-300 cursor-pointer border border-gray-200 hover:border-terracotta-500/50"
                                     >
@@ -669,16 +471,16 @@ const Home = () => {
                                                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" 
                                             />
                                         ) : (
-                                            <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-500">
-                                                No Image
+                                            <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-400 text-sm">
+                                                {isRTL ? 'لا توجد صورة' : 'No Image'}
                                             </div>
                                         )}
                                         
                                         {/* Subtle Top Tags */}
                                         <div className="absolute top-3 ltr:left-3 rtl:right-3 flex flex-wrap gap-1.5 z-10 pointer-events-none">
-                                            {proj.tagAr && (
+                                            {tag && (
                                                 <span className="bg-black/60 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1 rounded-md border border-white/10">
-                                                    {language === 'ar' ? proj.tagAr : proj.tagEn}
+                                                    {tag}
                                                 </span>
                                             )}
                                         </div>
@@ -690,10 +492,10 @@ const Home = () => {
 
                                         {/* Gradient Info Overlay */}
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col justify-end p-5 opacity-90 group-hover:opacity-100 transition-opacity">
-                                            {proj.locationAr && (
+                                            {location && (
                                                 <span className="text-gray-300 text-xs flex items-center gap-1 mb-1">
                                                     <MapPin size={12} className="text-terracotta-400" />
-                                                    <span>{language === 'ar' ? proj.locationAr : proj.locationEn}</span>
+                                                    <span>{location}</span>
                                                 </span>
                                             )}
                                             <h4 className="text-white font-extrabold text-base leading-snug group-hover:text-terracotta-300 transition-colors">
@@ -741,40 +543,49 @@ const Home = () => {
                         </button>
 
                         <div className="relative aspect-video bg-black max-h-[60vh] overflow-hidden">
-                            <img 
-                                src={lightboxProject.img || (lightboxProject.image && urlFor(lightboxProject.image).url())} 
-                                alt={language === 'ar' ? lightboxProject.titleAr : lightboxProject.titleEn}
-                                className="w-full h-full object-contain"
-                            />
+                            {(() => {
+                                const lightboxImg = resolveAssetUrl(lightboxProject.image_url);
+                                return lightboxImg ? (
+                                    <img 
+                                        src={lightboxImg} 
+                                        alt={getTitle(lightboxProject)}
+                                        className="w-full h-full object-contain"
+                                    />
+                                ) : (
+                                    <div className="w-full h-full bg-gray-900 flex items-center justify-center text-gray-400 text-sm">
+                                        {isRTL ? 'لا توجد صورة' : 'No Image'}
+                                    </div>
+                                );
+                            })()}
                         </div>
 
                         <div className="p-6 md:p-8">
                             <div className="flex flex-wrap items-center gap-2 mb-3">
-                                {lightboxProject.tagAr && (
+                                {getTag(lightboxProject) && (
                                     <span className="text-xs font-bold text-terracotta-700 bg-terracotta-50 border border-terracotta-100 px-3 py-1 rounded-md">
-                                        {language === 'ar' ? lightboxProject.tagAr : lightboxProject.tagEn}
+                                        {getTag(lightboxProject)}
                                     </span>
                                 )}
-                                {lightboxProject.locationAr && (
+                                {getLocation(lightboxProject) && (
                                     <span className="text-xs text-gray-500 flex items-center gap-1 bg-gray-100 px-2.5 py-1 rounded-md">
                                         <MapPin size={12} className="text-gray-400" />
-                                        <span>{language === 'ar' ? lightboxProject.locationAr : lightboxProject.locationEn}</span>
+                                        <span>{getLocation(lightboxProject)}</span>
                                     </span>
                                 )}
                             </div>
 
                             <h3 className="text-2xl font-extrabold text-gray-900 mb-2">
-                                {language === 'ar' ? lightboxProject.titleAr : lightboxProject.titleEn}
+                                {getTitle(lightboxProject)}
                             </h3>
 
                             <p className="text-gray-600 text-sm md:text-base leading-relaxed mb-6">
-                                {language === 'ar' ? lightboxProject.descriptionAr : lightboxProject.descriptionEn}
+                                {getDesc(lightboxProject)}
                             </p>
 
                             <div className="flex flex-wrap gap-4 pt-4 border-t border-gray-100">
                                 <button
                                     onClick={() => {
-                                        const projTitle = lightboxProject.titleAr || lightboxProject.titleEn;
+                                        const projTitle = getTitle(lightboxProject);
                                         setLightboxProject(null);
                                         openQuoteModal({ product: projTitle });
                                     }}
@@ -846,7 +657,7 @@ const Home = () => {
                                 <span>{language === 'ar' ? 'المقر الموثق والموقع على الخريطة' : 'Verified Google Maps Location'}</span>
                             </div>
                             <h2 className="text-3xl sm:text-4xl font-extrabold mb-6 leading-tight">
-                                {content[language].companyOfficialName}
+                                {text.companyOfficialName}
                             </h2>
                             <p className="text-gray-300 text-base leading-relaxed mb-8">
                                 {language === 'ar'
@@ -912,7 +723,7 @@ const Home = () => {
                         {/* Google Maps iFrame */}
                         <div className="h-80 lg:h-96 w-full rounded-2xl overflow-hidden shadow-2xl border-2 border-white/10 relative bg-gray-900 group">
                             <iframe
-                                src="https://maps.google.com/maps?q=Kanana+Roof+Sadat+City&t=&z=15&ie=UTF8&iwloc=&output=embed"
+                                src={text.googleMapsEmbedUrl}
                                 width="100%"
                                 height="100%"
                                 style={{ border: 0 }}
@@ -923,7 +734,7 @@ const Home = () => {
                             ></iframe>
                             <div className="absolute top-3 ltr:left-3 rtl:right-3 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-lg shadow-md text-xs font-bold text-gray-800 flex items-center gap-1.5 pointer-events-none border border-gray-100">
                                 <MapPin size={14} className="text-terracotta-600" />
-                                <span>{language === 'ar' ? 'مصنع كنانة روف - المنطقة الصناعية الخامسة، قطعة 115' : 'Kanana Roof Factory - 5th Industrial Zone, Plot 115'}</span>
+                                <span>{text.contact.info.address}</span>
                             </div>
                         </div>
                     </div>

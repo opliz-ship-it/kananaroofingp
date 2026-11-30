@@ -1,15 +1,31 @@
 import React from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
-import { content } from '../data/content';
+import { useSiteData } from '../context/SiteDataContext';
+import { buildWhatsAppHref } from '../lib/supabase';
 import { Facebook, Instagram, Phone, Mail, MapPin, MessageCircle, Clock, FileDown, Calculator } from 'lucide-react';
-import logo from '../assets/logo.png';
 
 const Footer: React.FC = () => {
     const { language } = useLanguage();
     const { openQuoteModal } = useQuote();
-    const text = content[language];
+    const { data } = useSiteData();
+    const text = data[language];
     const contact = text.contact.info;
+    const copyrightYear = Math.max(2026, new Date().getFullYear());
+    const footerRights = text.footer.rights.replace(/\b2025\b/, String(copyrightYear));
+    const isExternalCatalog = /^https?:\/\//i.test(text.catalogPdfUrl);
+    const whatsappHref =
+        buildWhatsAppHref(
+            contact.whatsapp || contact.phone,
+            language === 'ar'
+                ? 'السلام عليكم، استفسار بخصوص ألواح كنانة رووف'
+                : 'Hello, inquiring about Kanana Roof UPVC Sheets',
+        ) || buildWhatsAppHref('+201222522624');
+    const websiteHref = contact.website
+        ? /^https?:\/\//i.test(contact.website)
+            ? contact.website
+            : `https://${contact.website}`
+        : '';
 
     return (
         <footer className="bg-industrial-gray text-white pt-16 pb-8 mt-auto border-t-4 border-terracotta-600">
@@ -17,10 +33,12 @@ const Footer: React.FC = () => {
                 {/* 1. Company Info & Brand */}
                 <div className="flex flex-col gap-4">
                     <div className="flex items-center gap-3">
-                        <img src={logo} alt="Kanana Roof Logo" className="h-16 w-auto object-contain bg-white/5 p-2 rounded-xl" />
+                        {text.media.brand_logo && (
+                            <img src={text.media.brand_logo} alt={`${text.companyName} Logo`} className="h-16 w-auto object-contain bg-white/5 p-2 rounded-xl" />
+                        )}
                         <div>
                             <h3 className="text-xl font-bold text-terracotta-500">
-                                {content[language].companyOfficialName}
+                                {text.companyOfficialName}
                             </h3>
                             <span className="text-xs text-gray-400">
                                 {language === 'ar' ? 'مصنع ألواح UPVC والبولي كربونايت' : 'UPVC & Polycarbonate Roofing Plant'}
@@ -29,15 +47,15 @@ const Footer: React.FC = () => {
                     </div>
                     <p className="text-gray-300 text-sm leading-relaxed">{text.hero.subtitle}</p>
                     <div className="flex gap-3 mt-2">
-                        <a href="https://www.facebook.com/profile.php?id=61585448343390" target="_blank" rel="noreferrer" className="bg-white/10 p-2.5 rounded-lg hover:bg-terracotta-500 transition-colors" aria-label="Facebook">
+                        <a href={text.social.facebookUrl} target="_blank" rel="noreferrer" className="bg-white/10 p-2.5 rounded-lg hover:bg-terracotta-500 transition-colors" aria-label="Facebook">
                             <Facebook size={18} />
                         </a>
-                        <a href="https://x.com/KananaRoof" target="_blank" rel="noreferrer" className="bg-white/10 p-2.5 rounded-lg hover:bg-terracotta-500 transition-colors" aria-label="Twitter">
+                        <a href={text.social.xUrl} target="_blank" rel="noreferrer" className="bg-white/10 p-2.5 rounded-lg hover:bg-terracotta-500 transition-colors" aria-label="Twitter">
                             <svg viewBox="0 0 24 24" aria-hidden="true" className="h-4 w-4 fill-current">
                                 <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"></path>
                             </svg>
                         </a>
-                        <a href="https://www.instagram.com/kananaroof/" target="_blank" rel="noreferrer" className="bg-white/10 p-2.5 rounded-lg hover:bg-terracotta-500 transition-colors" aria-label="Instagram">
+                        <a href={text.social.instagramUrl} target="_blank" rel="noreferrer" className="bg-white/10 p-2.5 rounded-lg hover:bg-terracotta-500 transition-colors" aria-label="Instagram">
                             <Instagram size={18} />
                         </a>
                     </div>
@@ -92,14 +110,14 @@ const Footer: React.FC = () => {
                         {contact.website && (
                         <li className="flex gap-3 items-center">
                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-terracotta-500 shrink-0"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                            <a href={`https://${contact.website}`} target="_blank" rel="noreferrer" className="hover:text-terracotta-400 font-medium" dir="ltr">
+                            <a href={websiteHref} target="_blank" rel="noreferrer" className="hover:text-terracotta-400 font-medium" dir="ltr">
                                 {contact.website}
                             </a>
                         </li>
                         )}
                         <li className="pt-2">
                             <a
-                                href={`https://wa.me/${contact.phone.replace('+', '')}?text=${encodeURIComponent(language === 'ar' ? 'السلام عليكم، استفسار بخصوص ألواح كنانة رووف' : 'Hello, inquiring about Kanana Roof UPVC Sheets')}`}
+                                href={whatsappHref}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white px-4 py-2 rounded-lg font-bold text-xs shadow-md transition-all hover:scale-105"
@@ -126,8 +144,10 @@ const Footer: React.FC = () => {
                         </button>
 
                         <a
-                            href="/kanana-roofing-catalog.pdf"
-                            download
+                            href={text.catalogPdfUrl}
+                            download={!isExternalCatalog ? '' : undefined}
+                            target={isExternalCatalog ? '_blank' : undefined}
+                            rel={isExternalCatalog ? 'noreferrer' : undefined}
                             className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white font-medium px-4 py-2.5 rounded-lg text-sm border border-white/10 transition-all hover:scale-[1.02]"
                         >
                             <FileDown size={18} className="text-terracotta-400" />
@@ -138,7 +158,7 @@ const Footer: React.FC = () => {
             </div>
 
             <div className="border-t border-white/10 mt-12 pt-6 text-center text-gray-400 text-xs flex flex-col sm:flex-row justify-between items-center container mx-auto px-4 gap-2">
-                <span>{text.footer.rights}</span>
+                <span>{footerRights}</span>
                 <span className="text-gray-500">
                     {language === 'ar' ? 'مدينة السادات - محافظة المنوفية - جمهورية مصر العربية' : 'Sadat City, Menoufia Governorate, Egypt'}
                 </span>
