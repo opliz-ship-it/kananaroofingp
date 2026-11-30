@@ -181,7 +181,7 @@ export const content: Record<'en' | 'ar', Content> = {
     hero: {
       title: "Kanana Roof",
       subtitle: "UPVC Sheets Manufacturing & Supply",
-      description: "Direct manufacturer of heavy-duty, 4-layer UPVC & Polycarbonate roofing sheets engineered with ASA anti-weathering technology for industrial hangars, commercial facilities, and residential roofs.",
+      description: "Direct manufacturer of 100% virgin, recycle-free single-body UPVC (with an ASA anti-weathering surface shield) & Polycarbonate roofing sheets for industrial hangars, commercial facilities, and residential roofs.",
       cta: "Request a Quote",
       services_cta: "Technical Specs",
       catalog_cta: "Download Technical Catalog (PDF)",
@@ -190,7 +190,7 @@ export const content: Record<'en' | 'ar', Content> = {
     specs: {
       tag: "Engineers & Factory Owners Section",
       title: "UPVC Roofing Sheets Engineering Specifications",
-      subtitle: "Heavy-duty 4-layer co-extrusion technology designed to replace traditional metal and corrugated sheets with zero corrosion.",
+      subtitle: "100% virgin single-body UPVC extrusion (zero recycled filler) with a protective ASA surface finish designed to replace traditional metal and corrugated sheets with zero corrosion.",
       engineering_note: "Rigid engineering tests conducted for fire safety, thermal reduction, high mechanical strength, and 100% chemical corrosion resistance.",
       starting_price_note: "Direct Factory Pricing: Starting from competitive factory rates per m² (Custom cut lengths up to 12 meters).",
       specs: [
@@ -198,7 +198,7 @@ export const content: Record<'en' | 'ar', Content> = {
           id: "thickness",
           title: "Thickness Options",
           value: "2.0mm — 2.5mm — 3.0mm",
-          desc: "Three factory-certified UPVC thicknesses engineered for different structural loads: 2.0 mm (Standard) — ideal for purlin spacing ≤75 cm; 2.5 mm (Heavy-Duty) — supports spacing ≤130 cm; 3.0 mm (Industrial Grade) — designed for wide-span structures with spacing ≤140 cm. All thicknesses produced via 4-layer ASA co-extrusion technology. Custom industrial thicknesses available on request for large-scale projects."
+          desc: "Three factory-certified UPVC thicknesses engineered for different structural loads: 2.0 mm (Standard) — ideal for purlin spacing ≤75 cm; 2.5 mm (Heavy-Duty) — supports spacing ≤130 cm; 3.0 mm (Industrial Grade) — designed for wide-span structures with spacing ≤140 cm. All thicknesses are extruded as one homogeneous 100% virgin UPVC body (zero recycled material) with a protective ASA surface shield. Custom industrial thicknesses available on request for large-scale projects."
         },
         {
           id: "dimensions",
@@ -214,9 +214,9 @@ export const content: Record<'en' | 'ar', Content> = {
         },
         {
           id: "colors",
-          title: "8 Factory Colors (ASA Co-Extrusion)",
+          title: "8 Factory Colors (ASA Surface Shield)",
           value: "White · Cafe · Dark Grey · Light Grey · Terracotta · Orange · Navy Blue · Light Blue",
-          desc: "8 premium factory colors infused into the ASA co-extrusion outer layer, guaranteeing zero fading, zero chalking, and full UV resistance for decades."
+          desc: "8 premium factory colors integrated into the outer ASA surface protection shield, guaranteeing zero fading, zero chalking, and full UV resistance for decades."
         },
         {
           id: "thermal",
@@ -246,7 +246,7 @@ export const content: Record<'en' | 'ar', Content> = {
           id: "flexural",
           title: "Flexural Strength (ASTM D790)",
           value: "27.19 N/mm² Bending Resistance",
-          desc: "Lab-certified ASTM D790 flexural strength of 27.19 N/mm². Multi-layer elasticity withstands hail impacts, walking loads, and heavy snow without cracking."
+          desc: "Lab-certified ASTM D790 flexural strength of 27.19 N/mm². Dense homogeneous virgin UPVC elasticity withstands hail impacts, walking loads, and heavy snow without cracking."
         },
         {
           id: "warranty",
@@ -272,7 +272,7 @@ export const content: Record<'en' | 'ar', Content> = {
       mission: [
         {
           title: "Advanced Manufacturing",
-          desc: "Harnessing multi-layer co-extrusion and ASA technology to ensure decades of color stability and physical integrity."
+          desc: "Extruding 100% virgin, recycle-free UPVC with ASA weatherable surface protection to ensure decades of color stability and physical integrity."
         },
         {
           title: "Eco-Friendly Engineering",
@@ -465,7 +465,7 @@ export const content: Record<'en' | 'ar', Content> = {
     hero: {
       title: "كنانة رووف",
       subtitle: "تصنيع وتوريد ألواح UPVC للأسقف",
-      description: "المصنع المتخصص في إنتاج وتوريد ألواح الـ UPVC والبولي كربونايت رباعية الطبقات المعزولة حرارياً والمحمية بتقنية ASA ضد العوامل الجوية، البديل الهندسي الأقوى للصاج المعرج للمصانع، الهناجر، المستودعات، والمزارع.",
+      description: "المصنع المتخصص في إنتاج وتوريد ألواح الـ UPVC المصبوبة في طبقة واحدة من خام بيور 100% خالٍ من الريسيكل تماماً والمحمية بغلاف ASA سطحي ضد العوامل الجوية، وألواح البولي كربونايت المعزولة حرارياً، البديل الهندسي الأقوى للصاج المعرج للمصانع، الهناجر، المستودعات، والمزارع.",
       cta: "اطلب عرض سعر",
       services_cta: "المواصفات الهندسية",
       catalog_cta: "تحميل الكتالوج الفني (PDF)",
@@ -474,7 +474,7 @@ export const content: Record<'en' | 'ar', Content> = {
     specs: {
       tag: "قسم خاص بالمهندسين والمصانع والمقاولين",
       title: "المواصفات الفنية والهندسية لألواح UPVC",
-      subtitle: "تقنية البثق المتعدد الرباعية المعالجة بمادة ASA لمقاومة التآكل والصدمات وتوفير عزل ثلاثي المفعول.",
+      subtitle: "خامة UPVC بيور متجانسة في كتلة واحدة خالية من الريسيكل 100% ومحمية بغلاف ASA سطحي لمقاومة التآكل والصدمات وتوفير عزل ثلاثي المفعول.",
       engineering_note: "خضعت الألواح لأعلى اختبارات الجودة الميكانيكية، مقاومة الحريق، العزل الصوتي والحراري، ومقاومة الأحماض والأملاح بنسبة 100%.",
       starting_price_note: "أسعار مباشرة من المصنع: تبدأ من أسعار تنافسية للمتر المربع (مع إمكانية قص أطوال خاصة حتى 12 متراً).",
       specs: [
@@ -482,7 +482,7 @@ export const content: Record<'en' | 'ar', Content> = {
           id: "thickness",
           title: "السُمك المتاح (Thickness)",
           value: "2.0 مم — 2.5 مم — 3.0 مم",
-          desc: "ثلاث سماكات مصنعية معتمدة مُصنَّعة بتقنية البثق الرباعي المشترك ASA، مُختارة وفق الحمل الإنشائي والمسافات بين المدادات: 2.0 مم (قياسي) — للمدادات بمسافة ≤75 سم؛ 2.5 مم (أحمال شاقة) — يستوعب مسافات ≤130 سم؛ 3.0 مم (صناعي) — مُصمَّم للجمالونات ذات الفتحات الواسعة ومسافات ≤140 سم. سماكات صناعية خاصة متاحة حسب الطلب للمشاريع الكبرى."
+          desc: "ثلاث سماكات مصنعية معتمدة مصبوبة في طبقة واحدة متجانسة من خام UPVC بيور خالٍ من الريسيكل ومحمية بغلاف ASA سطحي، مُختارة وفق الحمل الإنشائي والمسافات بين المدادات: 2.0 مم (قياسي) — للمدادات بمسافة ≤75 سم؛ 2.5 مم (أحمال شاقة) — يستوعب مسافات ≤130 سم؛ 3.0 مم (صناعي) — مُصمَّم للجمالونات ذات الفتحات الواسعة ومسافات ≤140 سم. سماكات صناعية خاصة متاحة حسب الطلب للمشاريع الكبرى."
         },
         {
           id: "dimensions",
@@ -498,9 +498,9 @@ export const content: Record<'en' | 'ar', Content> = {
         },
         {
           id: "colors",
-          title: "8 ألوان مصنعية (ASA Co-Extrusion)",
+          title: "8 ألوان مصنعية (غلاف حماية ASA)",
           value: "أبيض · كافيه · رمادي غامق · رمادي فاتح · طوبي · برتقالي · كحلي · أزرق فاتح",
-          desc: "8 ألوان مصنعية رئيسية مدموجة في طبقة البثق المشترك ASA الخارجية بضمان كامل ضد الأشعة فوق البنفسجية والبهتان والتطاير لعقود."
+          desc: "8 ألوان مصنعية رئيسية مدموجة في غلاف الحماية السطحي ASA الخارجي بضمان كامل ضد الأشعة فوق البنفسجية والبهتان والتطاير لعقود."
         },
         {
           id: "thermal",
@@ -530,7 +530,7 @@ export const content: Record<'en' | 'ar', Content> = {
           id: "flexural",
           title: "مقاومة الانحناء (ASTM D790)",
           value: "27.19 نيوتن/مم² مقاومة انحناء",
-          desc: "نتيجة اختبار ASTM D790 المعتمدة: 27.19 نيوتن/مم². المرونة متعددة الطبقات تتحمل تساقط البرد الكبير وأحمال الصيانة والثلوج دون تشقق أو انكسار."
+          desc: "نتيجة اختبار ASTM D790 المعتمدة: 27.19 نيوتن/مم². مرونة الخامة البيور المتجانسة الخالية من الريسيكل تتحمل تساقط البرد الكبير وأحمال الصيانة والثلوج دون تشقق أو انكسار."
         },
         {
           id: "warranty",
@@ -551,12 +551,12 @@ export const content: Record<'en' | 'ar', Content> = {
       subtitle: "كنانة رووف - المنطقة الصناعية الخامسة بمدينة السادات",
       story: "شركة كنانة رووف هي أحد الصروح الصناعية المتخصصة في إنتاج وتصنيع أنظمة الأسقف الحديثة من ألواح UPVC والبولي كربونايت. انطلاقاً من مصنعنا المتطور في المنطقة الصناعية الخامسة بمدينة السادات بمحافظة المنوفية، نقدم حلولاً هندسية متكاملة تعالج كافة عيوب الصاج التقليدي والمعادن المعرضة للتآكل.",
       our_values_title: "التزامنا بالجودة",
-      our_values_text: "نحن لا نقبل المساومة في خاماتنا؛ نعتمد على أنقى المواد الخام مع إضافات الحماية الأوروبية وطبقة الـ ASA لضمان منتج يعيش لعقود، مدعوماً بضمان معتمد لمدة 10 سنوات.",
+      our_values_text: "نحن لا نقبل المساومة في خاماتنا؛ نعتمد على خام UPVC بيور 100% خالٍ تماماً من الريسيكل مع إضافات الحماية الأوروبية وغلاف الـ ASA السطحي لضمان منتج يعيش لعقود، مدعوماً بضمان معتمد لمدة 10 سنوات.",
       mission_title: "مهمتنا",
       mission: [
         {
           title: "الابتكار الصناعي",
-          desc: "استخدام أحدث خطوط الإنتاج والتقنيات متعددة الطبقات لتوفير أسقف ذات عمر افتراضي طويل وألوان ثابتة."
+          desc: "استخدام أحدث خطوط الإنتاج وخامات UPVC بيور بدون ريسيكل مع غلاف حماية ASA سطحي لتوفير أسقف ذات عمر افتراضي طويل وألوان ثابتة."
         },
         {
           title: "حلول مستدامة وخضراء",
@@ -628,7 +628,7 @@ export const content: Record<'en' | 'ar', Content> = {
         },
         {
           question: "ما هي مدة الضمان وما هي البنود التي يغطيها؟",
-          answer: "نقدم ضماناً مصنعياً موثقاً لمدة 10 سنوات يشمل عيوب الصناعة، ثبات اللون (بفضل طبقة الـ ASA المقاومة للأشعة فوق البنفسجية)، ومقاومة التقوس والتآكل وتسريب المياه في الظروف الجوية الطبيعية."
+          answer: "نقدم ضماناً مصنعياً موثقاً لمدة 10 سنوات يشمل عيوب الصناعة، ثبات اللون (بفضل غلاف الحماية السطحي ASA المقاوم للأشعة فوق البنفسجية)، ومقاومة التقوس والتآكل وتسريب المياه في الظروف الجوية الطبيعية."
         },
         {
           question: "هل يتم التوريد والشحن إلى جميع محافظات مصر؟",

@@ -11,12 +11,12 @@ const SEO: React.FC<SEOProps> = ({ lang }) => {
     const metadata = {
         en: {
             title: "Kanana Roof | UPVC Roofing Sheets Manufacturer & Supplier Egypt",
-            description: "Official manufacturer of heavy-duty 4-layer UPVC & Polycarbonate roofing sheets engineered with ASA anti-weathering layer. Factory in 7th Industrial Zone, Sadat City, Egypt. 10-Year Warranty.",
+            description: "Official manufacturer of 100% virgin, recycle-free single-body UPVC & Polycarbonate roofing sheets engineered with an ASA anti-weathering surface shield. Factory in 7th Industrial Zone, Sadat City, Egypt. 10-Year Warranty.",
             keywords: "Kanana Roof, UPVC Roofing Sheets Egypt, Kanana Roofing, Corrugated plastic roof sheets, UPVC manufacturer Sadat City, Factory roofing alternatives, ASA roofing tiles Egypt"
         },
         ar: {
             title: "كنانة رووف | مصنع ألواح UPVC للأسقف وبديل الصاج المعرج - مدينة السادات",
-            description: "المصنع الرسمي لإنتاج وتوريد ألواح UPVC والبولي كربونايت رباعية الطبقات المعزولة حرارياً والبديل الهندسي للصاج والزنك بضمان 10 سنوات. المنطقة الصناعية السابعة، مدينة السادات."
+            description: "المصنع الرسمي لإنتاج وتوريد ألواح UPVC المصبوبة من خام بيور 100% خالٍ من الريسيكل مع غلاف حماية سطحي ASA وألواح البولي كربونايت المعزولة حرارياً بضمان 10 سنوات. المنطقة الصناعية السابعة، مدينة السادات."
         }
     };
 
@@ -33,7 +33,7 @@ const SEO: React.FC<SEOProps> = ({ lang }) => {
         "image": "https://kananaroof.com/logo.png",
         "telephone": "+201222522624",
         "email": "kananaroof@gmail.com",
-        "description": "Manufacturer and supplier of heavy-duty 4-layer UPVC and Polycarbonate roofing sheets with 10-year warranty for industrial hangars, factories, warehouses, and farms.",
+        "description": "Manufacturer and supplier of 100% virgin, recycle-free single-body UPVC (with ASA surface protection) and Polycarbonate roofing sheets with 10-year warranty for industrial hangars, factories, warehouses, and farms.",
         "address": {
             "@type": "PostalAddress",
             "streetAddress": "7th Industrial Zone",

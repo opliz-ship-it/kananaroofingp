@@ -156,7 +156,7 @@ const Home = () => {
             tagEn: "ASA UV Weathering Shield",
             locationAr: "مدينة 6 أكتوبر",
             locationEn: "6th of October City",
-            descriptionAr: "مظلات واسعة بألواح UPVC زرقاء معالجة بطبقة ASA الخارجية المقاومة للبهتان وتغير الألوان.",
+            descriptionAr: "مظلات واسعة بألواح UPVC زرقاء محمية بغلاف ASA السطحي المقاوم للبهتان وتغير الألوان.",
             descriptionEn: "Wide-span architectural blue UPVC canopies engineered with ASA weatherable protective skin.",
             isStatic: true 
         },
@@ -170,8 +170,8 @@ const Home = () => {
             tagEn: "High Impact & Wind Load Resistance",
             locationAr: "مدينة السادات - المنوفية",
             locationEn: "Sadat City Industrial Park",
-            descriptionAr: "سقف UPVC رباعي الطبقات يجمع بين المتانة الميكانيكية العالية والعزل الكهربائي التام لتأمين المنشآت الصناعية.",
-            descriptionEn: "4-layer UPVC roofing combining structural durability with electrical non-conductivity.",
+            descriptionAr: "سقف UPVC من خام بيور 100% خالٍ من الريسيكل مع غلاف حماية ASA، يجمع بين المتانة الميكانيكية العالية والعزل الكهربائي التام لتأمين المنشآت الصناعية.",
+            descriptionEn: "100% virgin, recycle-free single-body UPVC roofing with an ASA surface shield combining structural durability with electrical non-conductivity.",
             isStatic: true 
         },
         { 
@@ -289,15 +289,15 @@ const Home = () => {
         { 
             _id: 'static-16', 
             img: project16, 
-            titleAr: "قطاع موجات وسماكات ألواح كنانة UPVC متعددة الطبقات", 
-            titleEn: "Multi-Layer Corrugated UPVC Wave Profile & Thickness", 
+            titleAr: "قطاع موجات وسماكات ألواح كنانة UPVC الخام البيور",
+            titleEn: "100% Virgin Recycle-Free UPVC Wave Profile & Thickness",
             category: 'products',
-            tagAr: "بثق رباعي مشترك ASA - سماكات مصنعية حتى 3.0 مم",
-            tagEn: "4-Layer ASA Co-Extrusion — Up to 3.0mm Thickness",
+            tagAr: "خام بيور 100% بدون ريسيكل + حماية ASA - سماكات حتى 3.0 مم",
+            tagEn: "100% Virgin Recycle-Free + ASA Shield — Up to 3.0mm",
             locationAr: "مختبر الجودة والإنتاج - السادات",
             locationEn: "Quality & Testing Lab, Sadat City",
-            descriptionAr: "مقطع دقيق يوضح تموجات الألواح وتماسك الطبقات الأربع مع طبقة ASA الخارجية التي تضمن المتانة والصلابة لعشرات السنوات.",
-            descriptionEn: "Detailed profile cross-section demonstrating corrugation depth, composite density, and genuine ASA weather skin.",
+            descriptionAr: "مقطع دقيق يوضح تموجات اللوح وتجانس خامة الـ UPVC البيور الخالية من الريسيكل تماماً مع غلاف حماية ASA السطحي الذي يضمن المتانة والصلابة لعشرات السنوات.",
+            descriptionEn: "Detailed profile cross-section demonstrating corrugation depth, homogeneous recycle-free virgin UPVC density, and genuine ASA weather skin.",
             isStatic: true 
         },
         { 
