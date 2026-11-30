@@ -3,13 +3,22 @@
  * for Kanana Roof public site hydration and the Admin Dashboard.
  */
 
+const DEFAULT_SUPABASE_URL = 'https://rjbhcdztvjgyziurkvxf.supabase.co';
+const DEFAULT_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wnMqgK0v5azqqNPy4IKlwg_Gbd89WOF';
+
 const rawSupabaseUrl: unknown = import.meta.env.VITE_SUPABASE_URL;
 const rawPublishableKey: unknown = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
-export const SUPABASE_URL: string =
-  typeof rawSupabaseUrl === 'string' ? rawSupabaseUrl.trim().replace(/\/+$/, '') : '';
-export const SUPABASE_PUBLISHABLE_KEY: string =
-  typeof rawPublishableKey === 'string' ? rawPublishableKey.trim() : '';
+export const SUPABASE_URL: string = (
+  typeof rawSupabaseUrl === 'string' && rawSupabaseUrl.trim() ? rawSupabaseUrl : DEFAULT_SUPABASE_URL
+)
+  .trim()
+  .replace(/\/+$/, '');
+export const SUPABASE_PUBLISHABLE_KEY: string = (
+  typeof rawPublishableKey === 'string' && rawPublishableKey.trim()
+    ? rawPublishableKey
+    : DEFAULT_SUPABASE_PUBLISHABLE_KEY
+).trim();
 
 export const KANANA_MEDIA_BUCKET = 'kanana-media' as const;
 export const KANANA_DOCS_BUCKET = 'kanana-docs' as const;
