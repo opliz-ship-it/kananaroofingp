@@ -4,6 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
 import { content } from '../data/content';
 import { client, urlFor } from '../client';
+import type { SanityImageSource } from '@sanity/image-url';
 import { MapPin, Calculator, Eye, X, Sparkles } from 'lucide-react';
 
 import project1 from '../assets/project1.jpg';
@@ -35,7 +36,7 @@ interface SanityProject {
     tagEn?: string;
     locationAr?: string;
     locationEn?: string;
-    image?: any;
+    image?: SanityImageSource;
     img?: string;
     isStatic?: boolean;
 }

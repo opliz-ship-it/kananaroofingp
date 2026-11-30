@@ -1,5 +1,5 @@
 import { createClient } from '@sanity/client'
-import imageUrlBuilder from '@sanity/image-url'
+import imageUrlBuilder, { type SanityImageSource } from '@sanity/image-url'
 
 export const client = createClient({
     projectId: 'jvy33o8t',
@@ -10,6 +10,6 @@ export const client = createClient({
 
 const builder = imageUrlBuilder(client)
 
-export function urlFor(source: any) {
+export function urlFor(source: SanityImageSource) {
     return builder.image(source)
 }

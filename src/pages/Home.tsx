@@ -27,6 +27,7 @@ import {
     X
 } from 'lucide-react';
 import { client, urlFor } from '../client';
+import type { SanityImageSource } from '@sanity/image-url';
 import project1 from '../assets/project1.jpg';
 import project2 from '../assets/project2.jpg';
 import project3 from '../assets/project3.jpg';
@@ -57,7 +58,7 @@ export interface SanityProject {
     tagEn?: string;
     locationAr?: string;
     locationEn?: string;
-    image?: any;
+    image?: SanityImageSource;
     img?: string;
     isStatic?: boolean;
 }

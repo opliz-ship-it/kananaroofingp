@@ -26,8 +26,10 @@ const QuoteModal: React.FC = () => {
     });
 
     const [submitted, setSubmitted] = useState(false);
+    const [prevPrefill, setPrevPrefill] = useState(prefill);
 
-    useEffect(() => {
+    if (prefill !== prevPrefill) {
+        setPrevPrefill(prefill);
         if (prefill.product) {
             setFormData(prev => ({
                 ...prev,
@@ -36,7 +38,7 @@ const QuoteModal: React.FC = () => {
                 color: prefill.color || prev.color,
             }));
         }
-    }, [prefill]);
+    }
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
