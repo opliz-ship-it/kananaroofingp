@@ -39,3 +39,7 @@ coverage
 # Temporary files
 *.tmp
 *~
+
+# SDD & Git Worktrees
+.worktrees/
+.superpowers/
