@@ -23,14 +23,15 @@ export interface ContactSubmissionOptions {
         phone: string;
     };
     submitInquiry?: typeof submitQuoteInquiry;
-    openTarget?: (url: string) => void;
+    openTarget?: (url: string) => boolean | void;
 }
 
 export interface ContactSubmissionResult {
     ok: boolean;
     error?: string;
     openedChannel?: 'whatsapp';
-    openedUrl?: string;
+    targetUrl?: string;
+    popupBlocked?: boolean;
     savedToDb?: boolean;
 }
 
@@ -64,15 +65,14 @@ function formatContactMessageText(formState: ContactFormData, language: 'en' | '
     );
 }
 
-function defaultOpenWhatsApp(url: string): void {
-    if (typeof window !== 'undefined') {
-        window.open(url, '_blank', 'noopener,noreferrer');
-    }
+function defaultOpenWhatsApp(url: string): boolean {
+    if (typeof window === 'undefined') return false;
+    return window.open(url, '_blank', 'noopener,noreferrer') !== null;
 }
 
 /**
- * Validates required contact fields, persists the inquiry via Supabase (non-blocking on failure/timeout),
- * and opens the normalized WhatsApp chat link.
+ * Validates required contact fields, opens the normalized WhatsApp link synchronously before
+ * awaiting Supabase persistence (non-blocking on failure/timeout), and surfaces popup status.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export async function executeContactSubmission(
@@ -112,9 +112,14 @@ export async function executeContactSubmission(
         };
     }
 
-    let savedToDb = false;
+    const msgText = formatContactMessageText(formState, language);
+    const rawWa = contactInfo.whatsapp || contactInfo.phone || FALLBACK_WHATSAPP;
+    const targetUrl =
+        buildWhatsAppHref(rawWa, msgText) || buildWhatsAppHref(FALLBACK_WHATSAPP, msgText);
+
+    let inquiryPromise: Promise<{ ok: boolean; error?: string }>;
     try {
-        const dbRes = await submitInquiry({
+        inquiryPromise = submitInquiry({
             source: 'contact_form',
             name: trimmedName,
             company: formState.company.trim() || null,
@@ -123,23 +128,20 @@ export async function executeContactSubmission(
             email: formState.email.trim() || null,
             project_type: formState.projectType || null,
             notes: trimmedMessage,
-        });
-        savedToDb = Boolean(dbRes.ok);
+        }).catch(() => ({ ok: false }));
     } catch {
-        savedToDb = false;
+        inquiryPromise = Promise.resolve({ ok: false });
     }
 
-    const msgText = formatContactMessageText(formState, language);
-    const rawWa = contactInfo.whatsapp || contactInfo.phone || FALLBACK_WHATSAPP;
-    const targetUrl =
-        buildWhatsAppHref(rawWa, msgText) || buildWhatsAppHref(FALLBACK_WHATSAPP, msgText);
-
-    openTarget(targetUrl);
+    const popupBlocked = openTarget(targetUrl) === false;
+    const dbRes = await inquiryPromise;
+    const savedToDb = Boolean(dbRes.ok);
 
     return {
         ok: true,
         openedChannel: 'whatsapp',
-        openedUrl: targetUrl,
+        targetUrl,
+        popupBlocked,
         savedToDb,
     };
 }
@@ -176,7 +178,10 @@ const Contact: React.FC = () => {
     });
 
     const [prevProjectTypes, setPrevProjectTypes] = useState(projectTypes);
-    const [sent, setSent] = useState(false);
+    const [submittedInfo, setSubmittedInfo] = useState<{
+        targetUrl: string;
+        popupBlocked: boolean;
+    } | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -222,7 +227,10 @@ const Contact: React.FC = () => {
                 return;
             }
 
-            setSent(true);
+            setSubmittedInfo({
+                targetUrl: result.targetUrl ?? '',
+                popupBlocked: Boolean(result.popupBlocked),
+            });
         } finally {
             setIsSubmitting(false);
         }
@@ -372,7 +380,7 @@ const Contact: React.FC = () => {
                                 {language === 'en' ? 'Our technical sales team will reply swiftly.' : 'فريق المبيعات الفنية سيتواصل معك للإجابة عن كافة التفاصيل.'}
                             </p>
 
-                            {sent ? (
+                            {submittedInfo ? (
                                 <div className="p-8 text-center space-y-4 bg-green-50 rounded-xl border border-green-200">
                                     <CheckCircle2 size={48} className="text-green-600 mx-auto" />
                                     <h4 className="text-xl font-bold text-gray-900">
@@ -381,12 +389,33 @@ const Contact: React.FC = () => {
                                     <p className="text-gray-600 text-sm">
                                         {language === 'ar' ? 'شكراً لتواصلك معنا، تم فتح المحادثة المباشرة وسنرد عليك فوراً.' : 'Thank you for reaching out. We will get back to you shortly.'}
                                     </p>
-                                    <button
-                                        onClick={() => setSent(false)}
-                                        className="text-terracotta-600 font-bold text-sm underline pt-2"
-                                    >
-                                        {language === 'ar' ? 'إرسال رسالة أخرى' : 'Send another message'}
-                                    </button>
+                                    {submittedInfo.popupBlocked && (
+                                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-medium">
+                                            {language === 'ar'
+                                                ? 'تم حظر النافذة المنبثقة بواسطة المتصفح. اضغط على الزر أدناه لفتح واتساب مباشرة.'
+                                                : 'Your browser blocked the automatic popup. Click the button below to open WhatsApp directly.'}
+                                        </div>
+                                    )}
+                                    <div className="flex flex-col sm:flex-row gap-3 justify-center items-center pt-2">
+                                        {submittedInfo.targetUrl && (
+                                            <a
+                                                href={submittedInfo.targetUrl}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold px-5 py-2.5 rounded-xl text-sm transition-colors"
+                                            >
+                                                <MessageCircle size={18} />
+                                                <span>{language === 'ar' ? 'فتح واتساب الآن' : 'Open WhatsApp Now'}</span>
+                                            </a>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={() => setSubmittedInfo(null)}
+                                            className="text-terracotta-600 font-bold text-sm underline px-3 py-2"
+                                        >
+                                            {language === 'ar' ? 'إرسال رسالة أخرى' : 'Send another message'}
+                                        </button>
+                                    </div>
                                 </div>
                             ) : (
                                 <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">

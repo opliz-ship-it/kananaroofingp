@@ -76,7 +76,7 @@ function toAbsoluteOgImageUrl(raw: string | undefined): string {
     if (!raw || !raw.trim()) return DEFAULT_OG_IMAGE;
     const trimmed = raw.trim();
     if (/^https?:\/\//i.test(trimmed)) return trimmed;
-    if (trimmed.startsWith('/')) return `${SITE_ORIGIN}${trimmed}`;
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return `${SITE_ORIGIN}${trimmed}`;
     return DEFAULT_OG_IMAGE;
 }
 

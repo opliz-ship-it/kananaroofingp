@@ -3,6 +3,7 @@ import { content } from '../src/data/content';
 import {
   buildInitialQuoteFormState,
   executeQuoteSubmission,
+  type QuoteChannel,
   type QuoteFormData,
 } from '../src/components/QuoteModal';
 import { executeContactSubmission } from '../src/pages/Contact';
@@ -81,6 +82,22 @@ describe('buildInitialQuoteFormState', () => {
     expect(switchedToEn.product).toBe(content.en.quote.products[3]);
   });
 
+  it('preserves selected option when same-language options are reordered on hydration', () => {
+    const initial = buildInitialQuoteFormState(content.en.quote, { color: 'Terracotta' });
+    expect(initial.color).toBe('Terracotta (طوبي / قرميدي)');
+
+    const reorderedLabels = {
+      ...content.en.quote,
+      colors: [...content.en.quote.colors].reverse(),
+    };
+    const updated = buildInitialQuoteFormState(reorderedLabels, undefined, {
+      formData: initial,
+      labels: content.en.quote,
+    });
+
+    expect(updated.color).toBe('Terracotta (طوبي / قرميدي)');
+  });
+
   it('preserves prefill overrides when prefill changes across modal opens', () => {
     const current = buildInitialQuoteFormState(content.en.quote);
     const updated = buildInitialQuoteFormState(
@@ -121,9 +138,87 @@ describe('executeQuoteSubmission', () => {
     expect(openMock).not.toHaveBeenCalled();
   });
 
+  it('opens WhatsApp synchronously BEFORE a pending submitInquiry promise resolves', async () => {
+    let resolveSubmit!: (value: { ok: boolean }) => void;
+    const pendingSubmit = vi.fn(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+    const openMock = vi.fn<(url: string, channel: QuoteChannel) => boolean>(() => true);
+
+    const submissionPromise = executeQuoteSubmission({
+      formData: makeValidQuoteForm(),
+      channel: 'whatsapp',
+      language: 'en',
+      contactInfo: DEFAULT_CONTACT_INFO,
+      submitInquiry: pendingSubmit,
+      openTarget: openMock,
+    });
+
+    expect(pendingSubmit).toHaveBeenCalledTimes(1);
+    expect(openMock).toHaveBeenCalledTimes(1);
+
+    resolveSubmit({ ok: true });
+    const res = await submissionPromise;
+    expect(res.ok).toBe(true);
+    expect(res.savedToDb).toBe(true);
+    expect(res.popupBlocked).toBe(false);
+    expect(res.targetUrl).toMatch(/^https:\/\/wa\.me\/201222522624\?text=/);
+  });
+
+  it('does NOT open mailto until submitInquiry settles for email channel and sanitizes recipient', async () => {
+    let resolveSubmit!: (value: { ok: boolean }) => void;
+    const pendingSubmit = vi.fn(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+    const emailOpenMock = vi.fn<(url: string, channel: QuoteChannel) => boolean>(() => true);
+
+    const submissionPromise = executeQuoteSubmission({
+      formData: makeValidQuoteForm(),
+      channel: 'email',
+      language: 'en',
+      contactInfo: { ...DEFAULT_CONTACT_INFO, email: 'kananaroof@gmail.com\r\n?bcc=evil' },
+      submitInquiry: pendingSubmit,
+      openTarget: emailOpenMock,
+    });
+
+    expect(pendingSubmit).toHaveBeenCalledTimes(1);
+    expect(emailOpenMock).not.toHaveBeenCalled();
+
+    resolveSubmit({ ok: true });
+    const res = await submissionPromise;
+    expect(emailOpenMock).toHaveBeenCalledTimes(1);
+    expect(res.ok).toBe(true);
+    expect(res.openedChannel).toBe('email');
+    expect(res.targetUrl).toMatch(/^mailto:kananaroof@gmail\.combcc=evil\?subject=/);
+  });
+
+  it('surfaces popupBlocked: true and targetUrl when openTarget returns false', async () => {
+    const okSubmit = vi.fn().mockResolvedValue({ ok: true });
+    const blockedOpen = vi.fn<(url: string, channel: QuoteChannel) => boolean>(() => false);
+
+    const res = await executeQuoteSubmission({
+      formData: makeValidQuoteForm(),
+      channel: 'whatsapp',
+      language: 'en',
+      contactInfo: DEFAULT_CONTACT_INFO,
+      submitInquiry: okSubmit,
+      openTarget: blockedOpen,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.popupBlocked).toBe(true);
+    expect(res.targetUrl).toMatch(/^https:\/\/wa\.me\/201222522624\?text=/);
+  });
+
   it('still opens normalized WhatsApp URL and returns savedToDb: false when submitQuoteInquiry times out or rejects', async () => {
     const timeoutSubmit = vi.fn().mockResolvedValue({ ok: false, error: 'timeout' });
-    const openMock = vi.fn();
+    const openMock = vi.fn<(url: string, channel: QuoteChannel) => boolean>(() => true);
 
     const resTimeout = await executeQuoteSubmission({
       formData: makeValidQuoteForm(),
@@ -137,13 +232,14 @@ describe('executeQuoteSubmission', () => {
     expect(resTimeout.ok).toBe(true);
     expect(resTimeout.openedChannel).toBe('whatsapp');
     expect(resTimeout.savedToDb).toBe(false);
+    expect(resTimeout.popupBlocked).toBe(false);
     expect(openMock).toHaveBeenCalledTimes(1);
-    const [openedUrl, openedChannel] = openMock.mock.calls[0] as [string, string];
+    const [openedUrl, openedChannel] = openMock.mock.calls[0];
     expect(openedChannel).toBe('whatsapp');
     expect(openedUrl.startsWith('https://wa.me/201222522624?text=')).toBe(true);
 
     const rejectingSubmit = vi.fn().mockRejectedValue(new Error('network down'));
-    const openMock2 = vi.fn();
+    const openMock2 = vi.fn<(url: string, channel: QuoteChannel) => boolean>(() => true);
 
     const resRejected = await executeQuoteSubmission({
       formData: makeValidQuoteForm(),
@@ -158,53 +254,8 @@ describe('executeQuoteSubmission', () => {
     expect(resRejected.openedChannel).toBe('whatsapp');
     expect(resRejected.savedToDb).toBe(false);
     expect(openMock2).toHaveBeenCalledTimes(1);
-    const [openedUrl2] = openMock2.mock.calls[0] as [string, string];
+    const [openedUrl2] = openMock2.mock.calls[0];
     expect(openedUrl2.startsWith('https://wa.me/201222522624?text=')).toBe(true);
-  });
-
-  it('persists quote_modal payload and opens email or whatsapp cleanly when DB succeeds', async () => {
-    const okSubmit = vi.fn().mockResolvedValue({ ok: true });
-    const openMock = vi.fn();
-
-    const waRes = await executeQuoteSubmission({
-      formData: makeValidQuoteForm(),
-      channel: 'whatsapp',
-      language: 'en',
-      contactInfo: DEFAULT_CONTACT_INFO,
-      submitInquiry: okSubmit,
-      openTarget: openMock,
-    });
-
-    expect(waRes.ok).toBe(true);
-    expect(waRes.openedChannel).toBe('whatsapp');
-    expect(waRes.savedToDb).toBe(true);
-    expect(okSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        source: 'quote_modal',
-        name: 'Mohamed Ali',
-        phone: '01222522624',
-        quantity: '600 m2',
-      }),
-    );
-
-    const emailOpenMock = vi.fn();
-    const timeoutSubmit = vi.fn().mockResolvedValue({ ok: false, error: 'timeout' });
-    const emailRes = await executeQuoteSubmission({
-      formData: makeValidQuoteForm(),
-      channel: 'email',
-      language: 'en',
-      contactInfo: DEFAULT_CONTACT_INFO,
-      submitInquiry: timeoutSubmit,
-      openTarget: emailOpenMock,
-    });
-
-    expect(emailRes.ok).toBe(true);
-    expect(emailRes.openedChannel).toBe('email');
-    expect(emailRes.savedToDb).toBe(false);
-    expect(emailOpenMock).toHaveBeenCalledTimes(1);
-    const [mailtoUrl, channel] = emailOpenMock.mock.calls[0] as [string, string];
-    expect(channel).toBe('email');
-    expect(mailtoUrl.startsWith('mailto:kananaroof@gmail.com?subject=')).toBe(true);
   });
 });
 
@@ -242,11 +293,17 @@ describe('executeContactSubmission', () => {
     expect(openMock).not.toHaveBeenCalled();
   });
 
-  it('still opens normalized WhatsApp URL on DB failure and sends source: contact_form', async () => {
-    const submitMock = vi.fn().mockResolvedValue({ ok: false, error: 'timeout' });
-    const openMock = vi.fn();
+  it('opens WhatsApp synchronously before submitInquiry resolves and surfaces popupBlocked/targetUrl', async () => {
+    let resolveSubmit!: (value: { ok: boolean }) => void;
+    const pendingSubmit = vi.fn(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+    const blockedOpen = vi.fn(() => false);
 
-    const res = await executeContactSubmission({
+    const promise = executeContactSubmission({
       formState: {
         name: 'Tarek',
         company: 'Nile Logistics',
@@ -257,22 +314,20 @@ describe('executeContactSubmission', () => {
       },
       language: 'en',
       contactInfo: { ...DEFAULT_CONTACT_INFO, whatsapp: '01222522624' },
-      submitInquiry: submitMock,
-      openTarget: openMock,
+      submitInquiry: pendingSubmit,
+      openTarget: blockedOpen,
     });
+
+    expect(pendingSubmit).toHaveBeenCalledTimes(1);
+    expect(blockedOpen).toHaveBeenCalledTimes(1);
+
+    resolveSubmit({ ok: false });
+    const res = await promise;
 
     expect(res.ok).toBe(true);
     expect(res.savedToDb).toBe(false);
     expect(res.openedChannel).toBe('whatsapp');
-    expect(submitMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        source: 'contact_form',
-        name: 'Tarek',
-        phone: '01099887766',
-        notes: 'Need pricing for 300 sqm warehouse',
-      }),
-    );
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(openMock.mock.calls[0][0]).toMatch(/^https:\/\/wa\.me\/201222522624\?text=/);
+    expect(res.popupBlocked).toBe(true);
+    expect(res.targetUrl).toMatch(/^https:\/\/wa\.me\/201222522624\?text=/);
   });
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
 import { useSiteData } from '../context/SiteDataContext';
@@ -39,14 +39,15 @@ export interface QuoteSubmissionOptions {
         email: string;
     };
     submitInquiry?: typeof submitQuoteInquiry;
-    openTarget?: (url: string, channel: QuoteChannel) => void;
+    openTarget?: (url: string, channel: QuoteChannel) => boolean | void;
 }
 
 export interface QuoteSubmissionResult {
     ok: boolean;
     error?: string;
     openedChannel?: QuoteChannel;
-    openedUrl?: string;
+    targetUrl?: string;
+    popupBlocked?: boolean;
     savedToDb?: boolean;
 }
 
@@ -125,12 +126,12 @@ function translateSelectValue(
     const fallback = nextOptions[fallbackIndex] ?? nextOptions[0] ?? '';
     if (!currentValue) return fallback;
 
+    if (nextOptions.includes(currentValue)) {
+        return currentValue;
+    }
     const prevIndex = prevOptions.indexOf(currentValue);
     if (prevIndex >= 0 && nextOptions[prevIndex]) {
         return nextOptions[prevIndex];
-    }
-    if (nextOptions.includes(currentValue)) {
-        return currentValue;
     }
     return prevOptions.includes(currentValue) ? fallback : currentValue;
 }
@@ -255,18 +256,18 @@ function formatQuoteMessageText(formData: QuoteFormData, language: 'en' | 'ar'):
     );
 }
 
-function defaultOpenTarget(url: string, channel: QuoteChannel): void {
-    if (typeof window === 'undefined') return;
+function defaultOpenTarget(url: string, channel: QuoteChannel): boolean {
+    if (typeof window === 'undefined') return false;
     if (channel === 'whatsapp') {
-        window.open(url, '_blank', 'noopener,noreferrer');
-    } else {
-        window.location.href = url;
+        return window.open(url, '_blank', 'noopener,noreferrer') !== null;
     }
+    window.location.href = url;
+    return true;
 }
 
 /**
  * Validates required quote fields, persists the lead via Supabase (non-blocking on failure/timeout),
- * and opens the normalized WhatsApp or Email handoff channel.
+ * and opens the normalized WhatsApp (synchronously before awaiting DB) or Email handoff channel.
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export async function executeQuoteSubmission(
@@ -313,9 +314,27 @@ export async function executeQuoteSubmission(
         };
     }
 
-    let savedToDb = false;
+    const messageText = formatQuoteMessageText(formData, language);
+    let targetUrl: string;
+
+    if (channel === 'whatsapp') {
+        const rawWa = contactInfo.whatsapp || contactInfo.phone || FALLBACK_WHATSAPP;
+        targetUrl =
+            buildWhatsAppHref(rawWa, messageText) || buildWhatsAppHref(FALLBACK_WHATSAPP, messageText);
+    } else {
+        const sanitizedRecipient = contactInfo.email.trim().replace(/[\r\n?#&]/g, '');
+        const recipient = sanitizedRecipient || FALLBACK_EMAIL;
+        const subjectLabel = language === 'ar' ? 'طلب عرض سعر جديد' : 'New Quote Request';
+        const subject = encodeURIComponent(
+            `${subjectLabel} - ${formData.company.trim() || trimmedName}`,
+        );
+        const body = encodeURIComponent(messageText);
+        targetUrl = `mailto:${recipient}?subject=${subject}&body=${body}`;
+    }
+
+    let inquiryPromise: Promise<{ ok: boolean; error?: string }>;
     try {
-        const dbRes = await submitInquiry({
+        inquiryPromise = submitInquiry({
             source: 'quote_modal',
             name: trimmedName,
             company: formData.company.trim() || null,
@@ -329,37 +348,36 @@ export async function executeQuoteSubmission(
             thickness: formData.thickness || null,
             color: formData.color || null,
             notes: formData.notes.trim() || null,
-        });
-        savedToDb = Boolean(dbRes.ok);
+        }).catch(() => ({ ok: false }));
     } catch {
-        savedToDb = false;
+        inquiryPromise = Promise.resolve({ ok: false });
     }
 
-    const messageText = formatQuoteMessageText(formData, language);
-    let targetUrl: string;
-
+    let popupBlocked = false;
     if (channel === 'whatsapp') {
-        const rawWa = contactInfo.whatsapp || contactInfo.phone || FALLBACK_WHATSAPP;
-        targetUrl =
-            buildWhatsAppHref(rawWa, messageText) || buildWhatsAppHref(FALLBACK_WHATSAPP, messageText);
-    } else {
-        const recipient = contactInfo.email.trim() || FALLBACK_EMAIL;
-        const subjectLabel = language === 'ar' ? 'طلب عرض سعر جديد' : 'New Quote Request';
-        const subject = encodeURIComponent(
-            `${subjectLabel} - ${formData.company.trim() || trimmedName}`,
-        );
-        const body = encodeURIComponent(messageText);
-        targetUrl = `mailto:${recipient}?subject=${subject}&body=${body}`;
+        popupBlocked = openTarget(targetUrl, 'whatsapp') === false;
     }
 
-    openTarget(targetUrl, channel);
+    const dbRes = await inquiryPromise;
+    const savedToDb = Boolean(dbRes.ok);
+
+    if (channel === 'email') {
+        popupBlocked = openTarget(targetUrl, 'email') === false;
+    }
 
     return {
         ok: true,
         openedChannel: channel,
-        openedUrl: targetUrl,
+        targetUrl,
+        popupBlocked,
         savedToDb,
     };
+}
+
+interface QuoteSuccessState {
+    targetUrl: string;
+    channel: QuoteChannel;
+    popupBlocked: boolean;
 }
 
 const QuoteModal: React.FC = () => {
@@ -373,7 +391,7 @@ const QuoteModal: React.FC = () => {
         buildInitialQuoteFormState(t, prefill),
     );
 
-    const [submitted, setSubmitted] = useState(false);
+    const [submittedInfo, setSubmittedInfo] = useState<QuoteSuccessState | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [validationError, setValidationError] = useState<string | null>(null);
     const pendingChannelRef = useRef<QuoteChannel>('whatsapp');
@@ -388,7 +406,7 @@ const QuoteModal: React.FC = () => {
         setPrevSync({ prefill, t, isOpen });
 
         if (openedNow) {
-            setSubmitted(false);
+            setSubmittedInfo(null);
             setValidationError(null);
         }
 
@@ -402,23 +420,24 @@ const QuoteModal: React.FC = () => {
         }
     }
 
+    const handleClose = useCallback(() => {
+        if (isSubmitting) return;
+        setSubmittedInfo(null);
+        setValidationError(null);
+        closeQuoteModal();
+    }, [isSubmitting, closeQuoteModal]);
+
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape' && isOpen) {
-                closeQuoteModal();
+                handleClose();
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, closeQuoteModal]);
+    }, [isOpen, handleClose]);
 
     if (!isOpen) return null;
-
-    const handleClose = () => {
-        setSubmitted(false);
-        setValidationError(null);
-        closeQuoteModal();
-    };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
         const { name, value } = e.target;
@@ -456,7 +475,11 @@ const QuoteModal: React.FC = () => {
                 return;
             }
 
-            setSubmitted(true);
+            setSubmittedInfo({
+                targetUrl: result.targetUrl ?? '',
+                channel,
+                popupBlocked: Boolean(result.popupBlocked),
+            });
         } finally {
             setIsSubmitting(false);
         }
@@ -478,8 +501,9 @@ const QuoteModal: React.FC = () => {
                 <div className="bg-gradient-to-r from-terracotta-600 to-terracotta-500 text-white p-5 sm:p-6 relative shrink-0">
                     <button
                         type="button"
+                        disabled={isSubmitting}
                         onClick={handleClose}
-                        className="absolute top-4 ltr:right-4 rtl:left-4 text-white/80 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors"
+                        className="absolute top-4 ltr:right-4 rtl:left-4 text-white/80 hover:text-white disabled:opacity-50 p-2 rounded-full hover:bg-white/10 transition-colors"
                         aria-label={t.close}
                     >
                         <X size={24} />
@@ -495,14 +519,41 @@ const QuoteModal: React.FC = () => {
                     </div>
                 </div>
 
-                {submitted ? (
+                {submittedInfo ? (
                     <div className="p-8 text-center space-y-4 overflow-y-auto">
                         <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto">
                             <CheckCircle2 size={40} />
                         </div>
                         <h3 className="text-2xl font-bold text-gray-900">{t.successTitle}</h3>
                         <p className="text-gray-600 max-w-md mx-auto">{t.successDesc}</p>
-                        <div className="pt-4">
+                        {submittedInfo.popupBlocked && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm font-medium max-w-md mx-auto">
+                                {language === 'ar'
+                                    ? 'تم حظر النافذة المنبثقة بواسطة المتصفح. اضغط على الزر أدناه لفتح المحادثة مباشرة.'
+                                    : 'Your browser blocked the automatic popup. Click the button below to open directly.'}
+                            </div>
+                        )}
+                        <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center items-center">
+                            {submittedInfo.targetUrl && (
+                                <a
+                                    href={submittedInfo.targetUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold rounded-lg transition-colors"
+                                >
+                                    {submittedInfo.channel === 'whatsapp' ? (
+                                        <>
+                                            <MessageCircle size={18} />
+                                            <span>{language === 'ar' ? 'فتح واتساب الآن' : 'Open WhatsApp Now'}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Mail size={18} />
+                                            <span>{language === 'ar' ? 'فتح البريد الإلكتروني' : 'Open Email App'}</span>
+                                        </>
+                                    )}
+                                </a>
+                            )}
                             <button
                                 type="button"
                                 onClick={handleClose}

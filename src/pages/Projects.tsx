@@ -184,7 +184,9 @@ const Projects: React.FC = () => {
                         onClick={(e) => e.stopPropagation()}
                     >
                         <button
+                            type="button"
                             onClick={() => setLightboxProject(null)}
+                            aria-label={isRTL ? 'إغلاق المعاينة' : 'Close Preview'}
                             className="absolute top-4 ltr:right-4 rtl:left-4 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors"
                         >
                             <X size={20} />

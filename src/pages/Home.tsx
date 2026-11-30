@@ -189,15 +189,22 @@ const Home = () => {
                                             <div className="flex flex-wrap gap-2.5">
                                                 {text.colorSwatches.map((swatch) => {
                                                     const label = isRTL ? swatch.name_ar : swatch.name_en;
+                                                    const expectedQuoteLabel = isRTL
+                                                        ? `${swatch.name_ar} (${swatch.name_en})`
+                                                        : `${swatch.name_en} (${swatch.name_ar})`;
                                                     const matchedQuoteColor =
+                                                        text.quote.colors.find((opt) => opt === expectedQuoteLabel) ??
+                                                        text.quote.colors.find(
+                                                            (opt) =>
+                                                                opt.toLowerCase() === swatch.name_en.toLowerCase() ||
+                                                                opt === swatch.name_ar,
+                                                        ) ??
                                                         text.quote.colors.find(
                                                             (opt) =>
                                                                 opt.toLowerCase().includes(swatch.name_en.toLowerCase()) ||
                                                                 opt.includes(swatch.name_ar),
                                                         ) ??
-                                                        (isRTL
-                                                            ? `${swatch.name_ar} (${swatch.name_en})`
-                                                            : `${swatch.name_en} (${swatch.name_ar})`);
+                                                        expectedQuoteLabel;
                                                     return (
                                                         <button
                                                             key={swatch.id}
@@ -536,7 +543,9 @@ const Home = () => {
                     >
                         {/* Close button */}
                         <button
+                            type="button"
                             onClick={() => setLightboxProject(null)}
+                            aria-label={isRTL ? 'إغلاق المعاينة' : 'Close Preview'}
                             className="absolute top-4 ltr:right-4 rtl:left-4 z-20 w-10 h-10 rounded-full bg-black/60 hover:bg-black text-white flex items-center justify-center transition-colors"
                         >
                             <X size={20} />
