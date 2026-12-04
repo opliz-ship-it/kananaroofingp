@@ -31,6 +31,8 @@ import {
 import AdminAuthGate from '../components/admin/AdminAuthGate';
 import AdminSidebar, { type AdminTabId } from '../components/admin/AdminSidebar';
 import AdminTopBar from '../components/admin/AdminTopBar';
+import AdminLeadsCrm from '../components/admin/AdminLeadsCrm';
+import AdminProjectsManager from '../components/admin/AdminProjectsManager';
 import { computeSettingsReadinessAlerts } from '../components/admin/adminReadiness';
 
 interface ToastBannerState {
@@ -443,21 +445,43 @@ const Admin: React.FC = () => {
     setToast(null);
   }, []);
 
-  const handleRefreshAll = useCallback(async () => {
-    const currentSession = session;
-    if (!currentSession) return;
+  const handleRefreshAll = useCallback(
+    async (options?: { silent?: boolean }) => {
+      const currentSession = session;
+      if (!currentSession) return;
 
-    const epoch = sessionEpochRef.current;
-    const reqId = ++bundleRequestIdRef.current;
-    let activeSession = currentSession;
-    setIsRefreshing(true);
-    setBundleErrorCode(null);
+      const epoch = sessionEpochRef.current;
+      const reqId = ++bundleRequestIdRef.current;
+      let activeSession = currentSession;
+      setIsRefreshing(true);
+      setBundleErrorCode(null);
 
-    try {
-      if (currentSession.expiresAt <= Date.now() + 60_000) {
-        const refreshed = currentSession.refreshToken
-          ? await refreshKananaSession(currentSession.refreshToken)
-          : null;
+      try {
+        if (currentSession.expiresAt <= Date.now() + 60_000) {
+          const refreshed = currentSession.refreshToken
+            ? await refreshKananaSession(currentSession.refreshToken)
+            : null;
+          if (
+            !mountedRef.current ||
+            sessionEpochRef.current !== epoch ||
+            bundleRequestIdRef.current !== reqId
+          ) {
+            return;
+          }
+          if (!refreshed) {
+            handleSignOut();
+            return;
+          }
+          saveStoredSession(refreshed);
+          skipAutoLoadTokenRef.current = refreshed.accessToken;
+          activeSession = refreshed;
+          setSession(refreshed);
+        }
+
+        const [bundle] = await Promise.all([
+          fetchAdminSiteBundle(activeSession.accessToken),
+          refreshSiteData(),
+        ]);
         if (
           !mountedRef.current ||
           sessionEpochRef.current !== epoch ||
@@ -465,70 +489,55 @@ const Admin: React.FC = () => {
         ) {
           return;
         }
-        if (!refreshed) {
-          handleSignOut();
+
+        if (bundle) {
+          setAdminBundle(bundle);
+          setLastSyncedDate(new Date());
+          if (!options?.silent) {
+            showToast(
+              'success',
+              language === 'ar'
+                ? 'تمت مزامنة بيانات لوحة الإدارة بنجاح.'
+                : 'Admin workspace synced cleanly.',
+            );
+          }
+        } else {
+          setBundleErrorCode('refresh_failed');
+          showToast(
+            'error',
+            language === 'ar'
+              ? 'تعذر تحديث البيانات. يرجى التحقق من الاتصال أو الجلسة.'
+              : 'Unable to refresh admin data. Please check your connection or session.',
+          );
+        }
+      } catch {
+        if (
+          !mountedRef.current ||
+          sessionEpochRef.current !== epoch ||
+          bundleRequestIdRef.current !== reqId
+        ) {
           return;
         }
-        saveStoredSession(refreshed);
-        skipAutoLoadTokenRef.current = refreshed.accessToken;
-        activeSession = refreshed;
-        setSession(refreshed);
-      }
-
-      const [bundle] = await Promise.all([
-        fetchAdminSiteBundle(activeSession.accessToken),
-        refreshSiteData(),
-      ]);
-      if (
-        !mountedRef.current ||
-        sessionEpochRef.current !== epoch ||
-        bundleRequestIdRef.current !== reqId
-      ) {
-        return;
-      }
-
-      if (bundle) {
-        setAdminBundle(bundle);
-        setLastSyncedDate(new Date());
-        showToast(
-          'success',
-          language === 'ar' ? 'تمت مزامنة بيانات لوحة الإدارة بنجاح.' : 'Admin workspace synced cleanly.',
-        );
-      } else {
         setBundleErrorCode('refresh_failed');
         showToast(
           'error',
           language === 'ar'
-            ? 'تعذر تحديث البيانات. يرجى التحقق من الاتصال أو الجلسة.'
-            : 'Unable to refresh admin data. Please check your connection or session.',
+            ? 'حدث خطأ أثناء تحديث بيانات لوحة الإدارة.'
+            : 'An unexpected error occurred while refreshing admin data.',
         );
+      } finally {
+        if (
+          mountedRef.current &&
+          sessionEpochRef.current === epoch &&
+          bundleRequestIdRef.current === reqId
+        ) {
+          setLoadedToken(activeSession.accessToken);
+          setIsRefreshing(false);
+        }
       }
-    } catch {
-      if (
-        !mountedRef.current ||
-        sessionEpochRef.current !== epoch ||
-        bundleRequestIdRef.current !== reqId
-      ) {
-        return;
-      }
-      setBundleErrorCode('refresh_failed');
-      showToast(
-        'error',
-        language === 'ar'
-          ? 'حدث خطأ أثناء تحديث بيانات لوحة الإدارة.'
-          : 'An unexpected error occurred while refreshing admin data.',
-      );
-    } finally {
-      if (
-        mountedRef.current &&
-        sessionEpochRef.current === epoch &&
-        bundleRequestIdRef.current === reqId
-      ) {
-        setLoadedToken(activeSession.accessToken);
-        setIsRefreshing(false);
-      }
-    }
-  }, [session, refreshSiteData, language, showToast, handleSignOut]);
+    },
+    [session, refreshSiteData, language, showToast, handleSignOut],
+  );
 
   const handleCloseRecoveryModal = useCallback(() => {
     if (isUpdatingPassword) return;
@@ -733,7 +742,11 @@ const Admin: React.FC = () => {
 
           <section
             data-testid={`admin-panel-${activeTab}`}
-            className="bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-8 shadow-2xs"
+            className={
+              adminBundle && (activeTab === 'leads' || activeTab === 'projects')
+                ? 'space-y-5'
+                : 'bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-8 shadow-2xs'
+            }
           >
             {isLoadingBundle && !adminBundle ? (
               <div
@@ -746,6 +759,22 @@ const Admin: React.FC = () => {
                   {isRtl ? 'جاري تحميل بيانات وحدة الإدارة...' : 'Loading admin workspace data...'}
                 </p>
               </div>
+            ) : adminBundle && activeTab === 'leads' ? (
+              <AdminLeadsCrm
+                language={language}
+                accessToken={session.accessToken}
+                leads={adminBundle.quote_inquiries}
+                onRefreshAll={handleRefreshAll}
+                onNotify={showToast}
+              />
+            ) : adminBundle && activeTab === 'projects' ? (
+              <AdminProjectsManager
+                language={language}
+                accessToken={session.accessToken}
+                projects={adminBundle.projects}
+                onRefreshAll={handleRefreshAll}
+                onNotify={showToast}
+              />
             ) : (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
                 <div className="flex items-start gap-4">
