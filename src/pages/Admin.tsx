@@ -449,11 +449,11 @@ const Admin: React.FC = () => {
 
     const epoch = sessionEpochRef.current;
     const reqId = ++bundleRequestIdRef.current;
+    let activeSession = currentSession;
     setIsRefreshing(true);
     setBundleErrorCode(null);
 
     try {
-      let activeSession = currentSession;
       if (currentSession.expiresAt <= Date.now() + 60_000) {
         const refreshed = currentSession.refreshToken
           ? await refreshKananaSession(currentSession.refreshToken)
@@ -489,7 +489,6 @@ const Admin: React.FC = () => {
 
       if (bundle) {
         setAdminBundle(bundle);
-        setLoadedToken(activeSession.accessToken);
         setLastSyncedDate(new Date());
         showToast(
           'success',
@@ -525,6 +524,7 @@ const Admin: React.FC = () => {
         sessionEpochRef.current === epoch &&
         bundleRequestIdRef.current === reqId
       ) {
+        setLoadedToken(activeSession.accessToken);
         setIsRefreshing(false);
       }
     }

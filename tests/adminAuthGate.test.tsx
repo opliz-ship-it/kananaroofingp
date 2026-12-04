@@ -557,4 +557,77 @@ describe('AdminAuthGate & Admin shell security', () => {
       'instagram_url',
     ]);
   });
+
+  it('clears isLoadingBundle in handleRefreshAll finally when fetchAdminSiteBundle fails after token refresh, keeping Retry enabled', async () => {
+    const soonExpiringSession: AdminSessionData = {
+      accessToken: 'initial-expiring-token',
+      refreshToken: 'valid-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 120_000,
+    };
+    const refreshedSession: AdminSessionData = {
+      accessToken: 'rotated-fresh-token',
+      refreshToken: 'rotated-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 3_600_000,
+    };
+
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(soonExpiringSession));
+    verifyAdminMock.mockResolvedValueOnce(true);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+
+    renderAdminAt('/en/admin');
+
+    const refreshBtn = await screen.findByRole('button', { name: /^refresh$/i });
+    await waitFor(() => {
+      expect(refreshBtn).toBeEnabled();
+    });
+
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(soonExpiringSession.expiresAt - 10_000);
+    refreshSessionMock.mockResolvedValueOnce(refreshedSession);
+    fetchAdminBundleMock.mockResolvedValueOnce(null);
+
+    try {
+      fireEvent.click(refreshBtn);
+
+      const retryBtn = await screen.findByRole('button', { name: /^retry$/i });
+      await waitFor(() => {
+        expect(retryBtn).toBeEnabled();
+        expect(refreshBtn).toBeEnabled();
+      });
+
+      // Clicking Retry again fetches with the rotated token and recovers cleanly
+      fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+      fireEvent.click(retryBtn);
+
+      await waitFor(() => {
+        expect(fetchAdminBundleMock).toHaveBeenLastCalledWith('rotated-fresh-token');
+        expect(screen.queryByRole('button', { name: /^retry$/i })).not.toBeInTheDocument();
+      });
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
+
+  it('clears isRestoringSession cleanly back to AdminAuthGate when verifyKananaAdminMembership rejects', async () => {
+    const storedSession: AdminSessionData = {
+      accessToken: 'rejecting-verify-token',
+      refreshToken: 'rejecting-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 600_000,
+    };
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(storedSession));
+    verifyAdminMock.mockRejectedValueOnce(new Error('Network failure'));
+
+    renderAdminAt('/en/admin');
+
+    await waitFor(() => {
+      expect(verifyAdminMock).toHaveBeenCalledWith('rejecting-verify-token');
+      expect(screen.getByRole('textbox')).toBeInTheDocument();
+    });
+
+    expect(window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
+    expect(screen.getByTestId('admin-auth-gate')).toBeInTheDocument();
+    expectZeroDashboardLeak();
+  });
 });
