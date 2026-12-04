@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -5,6 +6,8 @@ import { HelmetProvider } from 'react-helmet-async';
 import { LanguageProvider } from '../src/context/LanguageContext';
 import { SiteDataProvider } from '../src/context/SiteDataContext';
 import Admin from '../src/pages/Admin';
+import AdminDrawer from '../src/components/admin/AdminDrawer';
+import { computeSettingsReadinessAlerts } from '../src/components/admin/adminReadiness';
 import {
   ADMIN_SESSION_STORAGE_KEY,
   type AdminSessionData,
@@ -16,6 +19,7 @@ const {
   refreshSessionMock,
   verifyAdminMock,
   resetPasswordMock,
+  updatePasswordMock,
   fetchAdminBundleMock,
   fetchPublicBundleMock,
 } = vi.hoisted(() => ({
@@ -23,6 +27,7 @@ const {
   refreshSessionMock: vi.fn(),
   verifyAdminMock: vi.fn(),
   resetPasswordMock: vi.fn(),
+  updatePasswordMock: vi.fn(),
   fetchAdminBundleMock: vi.fn(),
   fetchPublicBundleMock: vi.fn(),
 }));
@@ -35,6 +40,7 @@ vi.mock('../src/lib/supabase', async (importOriginal) => {
     refreshKananaSession: refreshSessionMock,
     verifyKananaAdminMembership: verifyAdminMock,
     requestAdminPasswordReset: resetPasswordMock,
+    updateAdminPassword: updatePasswordMock,
     fetchAdminSiteBundle: fetchAdminBundleMock,
     fetchPublicSiteBundle: fetchPublicBundleMock,
   };
@@ -145,6 +151,7 @@ describe('AdminAuthGate & Admin shell security', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     window.localStorage.setItem('lang', 'en');
+    window.history.replaceState(null, '', '/');
     vi.clearAllMocks();
     fetchPublicBundleMock.mockResolvedValue(null);
   });
@@ -152,6 +159,7 @@ describe('AdminAuthGate & Admin shell security', () => {
   afterEach(() => {
     cleanup();
     window.sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
   });
 
   it('renders only AdminAuthGate with zero sidebar, KPIs, or CRM/CMS panels when unauthenticated', async () => {
@@ -284,5 +292,269 @@ describe('AdminAuthGate & Admin shell security', () => {
     expect(window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
     expect(screen.getByTestId('admin-auth-gate')).toBeInTheDocument();
     expectZeroDashboardLeak();
+  });
+
+  it('scopes closed mobile sidebar translation with max-lg so desktop lg:translate-x-0 is never overridden', async () => {
+    const validSession: AdminSessionData = {
+      accessToken: 'desktop-sidebar-token',
+      refreshToken: 'desktop-refresh',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 3_600_000,
+    };
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(validSession));
+    verifyAdminMock.mockResolvedValueOnce(true);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+
+    renderAdminAt('/en/admin');
+
+    const sidebar = await screen.findByTestId('admin-sidebar');
+    expect(sidebar.className).toContain('lg:translate-x-0');
+    expect(sidebar.className).toContain('max-lg:ltr:-translate-x-full');
+    expect(sidebar.className).toContain('max-lg:rtl:translate-x-full');
+    expect(sidebar.className).not.toMatch(/(?:^|\s)ltr:-translate-x-full(?:\s|$)/);
+    expect(sidebar.className).not.toMatch(/(?:^|\s)rtl:translate-x-full(?:\s|$)/);
+  });
+
+  it('restores valid and expired-but-refreshed sessionStorage entries into the Admin shell', async () => {
+    const validSession: AdminSessionData = {
+      accessToken: 'valid-restored-token',
+      refreshToken: 'refresh-1',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 600_000,
+    };
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(validSession));
+    verifyAdminMock.mockResolvedValueOnce(true);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+
+    renderAdminAt('/en/admin');
+
+    await waitFor(() => {
+      expect(verifyAdminMock).toHaveBeenCalledWith('valid-restored-token');
+      expect(screen.getByTestId('admin-sidebar')).toBeInTheDocument();
+    });
+
+    cleanup();
+    window.sessionStorage.clear();
+    vi.clearAllMocks();
+    fetchPublicBundleMock.mockResolvedValue(null);
+
+    const expiredSession: AdminSessionData = {
+      accessToken: 'expired-token',
+      refreshToken: 'good-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() - 5_000,
+    };
+    const refreshedSession: AdminSessionData = {
+      accessToken: 'refreshed-admin-token',
+      refreshToken: 'new-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 3_600_000,
+    };
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(expiredSession));
+    refreshSessionMock.mockResolvedValueOnce(refreshedSession);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+
+    renderAdminAt('/en/admin');
+
+    await waitFor(() => {
+      expect(refreshSessionMock).toHaveBeenCalledWith('good-refresh-token');
+      expect(screen.getByTestId('admin-sidebar')).toBeInTheDocument();
+    });
+    expect(window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toContain(
+      'refreshed-admin-token',
+    );
+  });
+
+  it('handles recovery URL hash, strips hash, verifies admin, and updates password via Set New Password modal', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/en/admin#access_token=recovery-jwt-token&refresh_token=rec-refresh&expires_in=3600&type=recovery',
+    );
+    verifyAdminMock.mockResolvedValueOnce(true);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+    updatePasswordMock.mockResolvedValueOnce({ ok: true });
+
+    renderAdminAt('/en/admin');
+
+    const modal = await screen.findByTestId('admin-recovery-modal');
+    expect(modal).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    expect(verifyAdminMock).toHaveBeenCalledWith('recovery-jwt-token');
+    expect(window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toContain('recovery-jwt-token');
+
+    fireEvent.change(screen.getByLabelText(/^new password$/i), { target: { value: 'NewStrongPass99' } });
+    fireEvent.change(screen.getByLabelText(/confirm new password/i), {
+      target: { value: 'NewStrongPass99' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /update password/i }));
+
+    await waitFor(() => {
+      expect(updatePasswordMock).toHaveBeenCalledWith('recovery-jwt-token', 'NewStrongPass99');
+      expect(screen.queryByTestId('admin-recovery-modal')).not.toBeInTheDocument();
+    });
+  });
+
+  it('localizes Forgot Password errors in Arabic UI instead of rendering raw English API text', async () => {
+    window.localStorage.setItem('lang', 'ar');
+    resetPasswordMock.mockResolvedValueOnce({ ok: false, error: 'Unable to send reset email.' });
+
+    renderAdminAt('/ar/admin');
+
+    fireEvent.click(screen.getByRole('button', { name: /نسيت كلمة المرور/i }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'kananaroof' } });
+    fireEvent.click(screen.getByRole('button', { name: /إرسال رابط الاستعادة/i }));
+
+    const alertEl = await screen.findByRole('alert');
+    expect(alertEl.textContent).not.toContain('Unable to send reset email.');
+    expect(alertEl.textContent).toContain('تعذر إرسال رابط استعادة كلمة المرور');
+    expectZeroDashboardLeak();
+  });
+
+  it('ignores in-flight refresh results after Sign Out and clears expired session on refresh failure', async () => {
+    const liveSession: AdminSessionData = {
+      accessToken: 'race-admin-token',
+      refreshToken: 'race-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 3_600_000,
+    };
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(liveSession));
+    verifyAdminMock.mockResolvedValueOnce(true);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+
+    renderAdminAt('/en/admin');
+
+    const refreshBtn = await screen.findByRole('button', { name: /^refresh$/i });
+    await waitFor(() => {
+      expect(refreshBtn).toBeEnabled();
+    });
+
+    let resolveLateBundle!: (value: AdminSiteBundle | null) => void;
+    fetchAdminBundleMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLateBundle = resolve;
+        }),
+    );
+
+    fireEvent.click(refreshBtn);
+    const signOutButtons = screen.getAllByRole('button', { name: /sign out/i });
+    fireEvent.click(signOutButtons[0]);
+
+    await act(async () => {
+      resolveLateBundle(makeMockBundle());
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('admin-auth-gate')).toBeInTheDocument();
+    expectZeroDashboardLeak();
+
+    // Active session expires while tab is open; clicking Refresh attempts refresh and gates if it fails
+    cleanup();
+    window.sessionStorage.clear();
+    vi.clearAllMocks();
+    fetchPublicBundleMock.mockResolvedValue(null);
+
+    const soonExpiringSession: AdminSessionData = {
+      accessToken: 'soon-expiring-token',
+      refreshToken: 'expiring-refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 120_000,
+    };
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(soonExpiringSession));
+    verifyAdminMock.mockResolvedValueOnce(true);
+    fetchAdminBundleMock.mockResolvedValueOnce(makeMockBundle());
+
+    renderAdminAt('/en/admin');
+    const secondRefreshBtn = await screen.findByRole('button', { name: /^refresh$/i });
+    await waitFor(() => {
+      expect(secondRefreshBtn).toBeEnabled();
+    });
+
+    const dateNowSpy = vi.spyOn(Date, 'now').mockReturnValue(soonExpiringSession.expiresAt - 10_000);
+    refreshSessionMock.mockResolvedValueOnce(null);
+
+    try {
+      fireEvent.click(secondRefreshBtn);
+
+      await waitFor(() => {
+        expect(refreshSessionMock).toHaveBeenCalledWith('expiring-refresh-token');
+        expect(screen.getByTestId('admin-auth-gate')).toBeInTheDocument();
+      });
+      expect(window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY)).toBeNull();
+      expectZeroDashboardLeak();
+    } finally {
+      dateNowSpy.mockRestore();
+    }
+  });
+
+  it('AdminDrawer supports Escape/backdrop close and restores focus to trigger element', async () => {
+    function DrawerHarness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <div>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open Drawer
+          </button>
+          <AdminDrawer isOpen={open} onClose={() => setOpen(false)} title="Inspect Lead">
+            <p>Drawer Body</p>
+          </AdminDrawer>
+        </div>
+      );
+    }
+
+    render(<DrawerHarness />);
+
+    const trigger = screen.getByRole('button', { name: /open drawer/i });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(document.activeElement).toBe(dialog);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('admin-drawer-backdrop'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('adminReadiness accepts legitimate numbers like 01000000123 while flagging actual placeholders', () => {
+    const cleanAlerts = computeSettingsReadinessAlerts({
+      phone: '01000000123',
+      whatsapp: '+201221234567',
+      email: 'sales@kananaroof.com',
+      address_ar: 'المنطقة الصناعية الخامسة، قطعة 115، مدينة السادات',
+      address_en: '5th Industrial Zone, Plot 115, Sadat City',
+      facebook_url: 'https://www.facebook.com/kananaroof',
+      x_url: 'https://x.com/KananaRoof',
+      instagram_url: 'https://www.instagram.com/kananaroof/',
+    });
+    expect(cleanAlerts).toEqual([]);
+
+    const flaggedAlerts = computeSettingsReadinessAlerts({
+      phone: '01000000000',
+      whatsapp: '01234567890',
+      email: 'info@example.com',
+      address_ar: '[placeholder]',
+      address_en: 'TBD',
+      facebook_url: 'https://example.com/fb',
+      x_url: 'https://x.com/KananaRoof',
+      instagram_url: '',
+    });
+    expect(flaggedAlerts.map((item) => item.key)).toEqual([
+      'phone',
+      'whatsapp',
+      'email',
+      'address',
+      'facebook_url',
+      'instagram_url',
+    ]);
   });
 });

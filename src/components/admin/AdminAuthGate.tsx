@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Helmet, HelmetData } from 'react-helmet-async';
+import { Helmet } from 'react-helmet-async';
 import {
   ArrowLeft,
   ArrowRight,
@@ -23,8 +23,6 @@ import {
   type AdminSignInErrorCode,
 } from '../../lib/supabase';
 import type { SiteLang } from '../../context/SiteDataContext';
-
-const authHelmetData = new HelmetData({}, typeof document !== 'undefined');
 
 export interface AdminAuthGateProps {
   language: SiteLang;
@@ -54,6 +52,40 @@ function mapSignInError(code: AdminSignInErrorCode | undefined, language: SiteLa
         ? 'اسم المستخدم أو كلمة المرور غير صحيحة.'
         : 'Invalid username, email, or password.';
   }
+}
+
+function mapResetError(rawError: string | undefined, language: SiteLang): string {
+  const isAr = language === 'ar';
+  const normalized = (rawError ?? '').trim().toLowerCase();
+
+  if (normalized.includes('valid admin email') || normalized.includes('invalid email')) {
+    return isAr
+      ? 'يرجى إدخال اسم مستخدم أو بريد إلكتروني صحيح.'
+      : 'Please enter a valid admin email or username.';
+  }
+  if (normalized.includes('not configured')) {
+    return isAr
+      ? 'خدمة المصادقة غير مهيأة حالياً.'
+      : 'Authentication service is not configured.';
+  }
+  if (
+    normalized.includes('rate limit') ||
+    normalized.includes('too many') ||
+    normalized.includes('only request this after') ||
+    normalized.includes('security purposes')
+  ) {
+    return isAr
+      ? 'تم إرسال طلبات كثيرة خلال وقت قصير. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.'
+      : 'Too many reset requests. Please wait a moment and try again.';
+  }
+  if (normalized.includes('network') || normalized.includes('fetch')) {
+    return isAr
+      ? 'تعذر الاتصال بخدمة المصادقة. يرجى المحاولة مرة أخرى.'
+      : 'Unable to reach authentication service. Please try again.';
+  }
+  return isAr
+    ? 'تعذر إرسال رابط استعادة كلمة المرور. يرجى المحاولة مرة أخرى.'
+    : 'Unable to send password reset instructions. Please try again.';
 }
 
 const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
@@ -150,12 +182,7 @@ const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       const redirectTo = `${window.location.origin}/${language}/admin`;
       const result = await requestAdminPasswordReset(resetIdentifier, redirectTo);
       if (!result.ok) {
-        setResetError(
-          result.error ||
-            (isRtl
-              ? 'تعذر إرسال رابط استعادة كلمة المرور.'
-              : 'Unable to send password reset instructions.'),
-        );
+        setResetError(mapResetError(result.error, language));
         return;
       }
       setResetSuccess(
@@ -174,7 +201,7 @@ const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       dir={isRtl ? 'rtl' : 'ltr'}
       className="min-h-screen bg-[#14181F] text-white flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden"
     >
-      <Helmet helmetData={authHelmetData}>
+      <Helmet>
         <html lang={language} dir={isRtl ? 'rtl' : 'ltr'} />
         <title>{pageTitle}</title>
         <meta name="robots" content="noindex, nofollow" />

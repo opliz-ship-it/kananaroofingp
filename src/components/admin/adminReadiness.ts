@@ -16,18 +16,27 @@ export interface ReadinessAlertItem {
   labelEn: string;
 }
 
-const PLACEHOLDER_TOKENS = [
-  'placeholder',
-  'example.com',
-  'todo',
-  'tbd',
-  'change-me',
-  'changeme',
-  'your-',
-  'xxx',
-  '000000',
-  '123456',
+const EXACT_PLACEHOLDER_STRINGS = new Set(['#', 'todo', 'tbd', 'n/a', 'none']);
+
+const TEXT_PLACEHOLDER_PATTERNS: RegExp[] = [
+  /\bplaceholder\b/i,
+  /\bexample\.com\b/i,
+  /\bchange-?me\b/i,
+  /\byour-[a-z0-9_-]+/i,
+  /\bxxx+\b/i,
+  /\[[^\]]*\]/,
 ];
+
+const EXACT_PLACEHOLDER_PHONES = new Set([
+  '01000000000',
+  '201000000000',
+  '01234567890',
+  '201234567890',
+  '0123456789',
+  '1234567890',
+  '00000000000',
+  '0000000000',
+]);
 
 function isMissingOrPlaceholder(
   value: string | undefined,
@@ -35,10 +44,13 @@ function isMissingOrPlaceholder(
 ): boolean {
   if (typeof value !== 'string') return true;
   const trimmed = value.trim();
-  if (!trimmed || trimmed === '#') return true;
+  if (!trimmed) return true;
 
   const lower = trimmed.toLowerCase();
-  if (PLACEHOLDER_TOKENS.some((token) => lower.includes(token))) {
+  if (EXACT_PLACEHOLDER_STRINGS.has(lower)) {
+    return true;
+  }
+  if (TEXT_PLACEHOLDER_PATTERNS.some((pattern) => pattern.test(trimmed))) {
     return true;
   }
 
@@ -46,7 +58,11 @@ function isMissingOrPlaceholder(
     return !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
   }
   if (kind === 'phone') {
-    return trimmed.replace(/\D/g, '').length < 8;
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length < 8) return true;
+    if (EXACT_PLACEHOLDER_PHONES.has(digits)) return true;
+    if (/^(\d)\1{7,}$/.test(digits)) return true;
+    return false;
   }
   if (kind === 'url') {
     return !isValidHttpUrl(trimmed);

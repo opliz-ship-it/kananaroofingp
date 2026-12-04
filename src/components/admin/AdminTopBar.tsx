@@ -290,8 +290,9 @@ const AdminTopBar: React.FC<AdminTopBarProps> = ({
           {/* KPI 4: Sync / Readiness */}
           <button
             type="button"
+            disabled={syncBusy && !hasAlerts}
             onClick={() => (hasAlerts ? onSelectTab('settings') : onRefresh())}
-            className="text-start bg-white hover:border-terracotta-300 border border-[#E5E7EB] rounded-xl p-3.5 shadow-2xs transition-colors cursor-pointer"
+            className="text-start bg-white hover:border-terracotta-300 disabled:opacity-75 disabled:cursor-wait border border-[#E5E7EB] rounded-xl p-3.5 shadow-2xs transition-colors cursor-pointer"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-500">

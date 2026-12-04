@@ -1,4 +1,4 @@
-import React, { useEffect, useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export interface AdminDrawerProps {
@@ -23,16 +23,27 @@ const AdminDrawer: React.FC<AdminDrawerProps> = ({
   closeAriaLabel = 'Close drawer',
 }) => {
   const titleId = useId();
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
+    dialogRef.current?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -40,8 +51,13 @@ const AdminDrawer: React.FC<AdminDrawerProps> = ({
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      const previousElement = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (previousElement && previousElement.isConnected) {
+        previousElement.focus();
+      }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -50,15 +66,17 @@ const AdminDrawer: React.FC<AdminDrawerProps> = ({
       <div
         data-testid="admin-drawer-backdrop"
         aria-hidden="true"
-        onClick={onClose}
+        onClick={() => onCloseRef.current()}
         className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
       />
 
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`fixed inset-y-0 ltr:right-0 rtl:left-0 z-50 w-full ${widthClassName} bg-white shadow-2xl ltr:border-l rtl:border-r border-gray-200 flex flex-col`}
+        className={`fixed inset-y-0 ltr:right-0 rtl:left-0 z-50 w-full ${widthClassName} bg-white shadow-2xl ltr:border-l rtl:border-r border-gray-200 flex flex-col focus:outline-none`}
       >
         <div className="px-6 py-4 border-b border-gray-200 bg-white flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">

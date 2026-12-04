@@ -177,7 +177,7 @@ const AdminSidebar: React.FC<AdminSidebarProps> = ({
         className={`fixed inset-y-0 ltr:left-0 rtl:right-0 z-40 w-72 bg-[#14181F] text-white flex flex-col ltr:border-r rtl:border-l border-white/10 transition-transform duration-200 ease-out lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:translate-x-0 ${
           mobileOpen
             ? 'translate-x-0 shadow-2xl'
-            : 'ltr:-translate-x-full rtl:translate-x-full'
+            : 'max-lg:ltr:-translate-x-full max-lg:rtl:translate-x-full'
         }`}
       >
         {/* Brand Header */}
