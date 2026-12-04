@@ -42,6 +42,8 @@ describe('staticProjects & asset resolution', () => {
     expect(resolveAssetUrl('javascript:alert(1)')).toBe('');
     expect(resolveAssetUrl('data:text/html,<script>alert(1)</script>')).toBe('');
     expect(resolveAssetUrl('//evil.example.com/bad.jpg')).toBe('');
+    expect(resolveAssetUrl('/\\evil.com/catalog.pdf')).toBe('');
+    expect(resolveAssetUrl('/bad path/file.png')).toBe('');
     expect(resolveAssetUrl('asset:doesNotExist')).toBe('');
     expect(resolveAssetUrl('')).toBe('');
   });

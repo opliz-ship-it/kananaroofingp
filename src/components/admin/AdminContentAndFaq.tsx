@@ -25,6 +25,11 @@ import {
   type SiteSettingsMap,
 } from '../../lib/supabase';
 import AdminDrawer from './AdminDrawer';
+import {
+  makeDraftUid,
+  toKeyedDraftRows,
+  type KeyedDraftRow,
+} from './draftKeys';
 
 export interface AdminContentAndFaqProps {
   language: SiteLang;
@@ -86,6 +91,19 @@ interface FaqDraft {
   answer_en: string;
   sort_order: number;
   is_active: boolean;
+}
+
+interface KeyedAboutDraft extends Omit<Required<RawAboutJson>, 'mission' | 'values'> {
+  mission: Array<KeyedDraftRow<RawBilingualTextItem>>;
+  values: Array<KeyedDraftRow<RawBilingualTextItem>>;
+}
+
+function toKeyedAboutDraft(about: Required<RawAboutJson>): KeyedAboutDraft {
+  return {
+    ...about,
+    mission: toKeyedDraftRows('mission', about.mission),
+    values: toKeyedDraftRows('val', about.values),
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -468,15 +486,15 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
   const [heroError, setHeroError] = useState<string | null>(null);
 
   // --- 2. Services State ---
-  const [servicesDraft, setServicesDraft] = useState<RawServiceJsonItem[]>(() =>
-    parseServicesFromSettings(siteSettings.services_json),
+  const [servicesDraft, setServicesDraft] = useState<Array<KeyedDraftRow<RawServiceJsonItem>>>(
+    () => toKeyedDraftRows('svc', parseServicesFromSettings(siteSettings.services_json)),
   );
   const [isSavingServices, setIsSavingServices] = useState(false);
   const [servicesError, setServicesError] = useState<string | null>(null);
 
   // --- 3. About State ---
-  const [aboutDraft, setAboutDraft] = useState<Required<RawAboutJson>>(() =>
-    parseAboutFromSettings(siteSettings.about_json),
+  const [aboutDraft, setAboutDraft] = useState<KeyedAboutDraft>(() =>
+    toKeyedAboutDraft(parseAboutFromSettings(siteSettings.about_json)),
   );
   const [isSavingAbout, setIsSavingAbout] = useState(false);
   const [aboutError, setAboutError] = useState<string | null>(null);
@@ -523,11 +541,13 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
   ]);
 
   useEffect(() => {
-    setServicesDraft(parseServicesFromSettings(siteSettings.services_json));
+    setServicesDraft(
+      toKeyedDraftRows('svc', parseServicesFromSettings(siteSettings.services_json)),
+    );
   }, [siteSettings.services_json]);
 
   useEffect(() => {
-    setAboutDraft(parseAboutFromSettings(siteSettings.about_json));
+    setAboutDraft(toKeyedAboutDraft(parseAboutFromSettings(siteSettings.about_json)));
   }, [siteSettings.about_json]);
 
   const orderedFaqs = useMemo(
@@ -594,17 +614,20 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
     setServicesError(null);
     const nextOrder =
       servicesDraft.length > 0
-        ? Math.max(...servicesDraft.map((item) => item.sort_order ?? 0)) + 1
+        ? Math.max(...servicesDraft.map((row) => row.item.sort_order ?? 0)) + 1
         : 1;
     setServicesDraft((prev) => [
       ...prev,
       {
-        id: `service-${nextOrder}-${Date.now().toString(36).slice(-3)}`,
-        title_ar: '',
-        title_en: '',
-        desc_ar: '',
-        desc_en: '',
-        sort_order: nextOrder,
+        uid: makeDraftUid('svc'),
+        item: {
+          id: `service-${nextOrder}-${Date.now().toString(36).slice(-3)}`,
+          title_ar: '',
+          title_en: '',
+          desc_ar: '',
+          desc_en: '',
+          sort_order: nextOrder,
+        },
       },
     ]);
   };
@@ -618,14 +641,20 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
       const temp = next[index];
       next[index] = next[targetIndex];
       next[targetIndex] = temp;
-      return next.map((item, idx) => ({ ...item, sort_order: idx + 1 }));
+      return next.map((row, idx) => ({
+        ...row,
+        item: { ...row.item, sort_order: idx + 1 },
+      }));
     });
   };
 
   const handleSaveServices = async () => {
     if (isSavingServices) return;
     setServicesError(null);
-    const serialized = serializeServicesJson(servicesDraft, language);
+    const serialized = serializeServicesJson(
+      servicesDraft.map((row) => row.item),
+      language,
+    );
     if (!serialized.ok) {
       setServicesError(serialized.error);
       return;
@@ -672,7 +701,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
       return;
     }
 
-    const serialized = serializeAboutJson(aboutDraft, language);
+    const serialized = serializeAboutJson(
+      {
+        ...aboutDraft,
+        mission: aboutDraft.mission.map((row) => row.item),
+        values: aboutDraft.values.map((row) => row.item),
+      },
+      language,
+    );
     if (!serialized.ok) {
       setAboutError(serialized.error);
       return;
@@ -854,6 +890,7 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
           .filter(({ target, nextOrder }) => target.sort_order !== nextOrder);
       }
 
+      let persistedCount = 0;
       for (const { target, nextOrder } of updates) {
         const res = await upsertFaqItem(accessToken, {
           id: target.id,
@@ -864,12 +901,16 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
           sort_order: nextOrder,
         });
         if (!res.ok) {
+          if (persistedCount > 0) {
+            await onRefreshAll({ silent: true });
+          }
           onNotify(
             'error',
             res.error || (isRtl ? 'تعذر إعادة ترتيب الأسئلة.' : 'Failed to reorder FAQ items.'),
           );
           return;
         }
+        persistedCount += 1;
       }
 
       await onRefreshAll({ silent: true });
@@ -1156,120 +1197,155 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         )}
 
         <div className="space-y-3">
-          {servicesDraft.map((service, idx) => (
-            <div
-              key={`${idx}-${service.id ?? 'svc'}`}
-              className="rounded-xl border border-gray-200 bg-[#F6F7F9]/60 p-4 space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#1E232A]">
-                  {isRtl ? `الخدمة #${idx + 1}` : `Service #${idx + 1}`}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={idx === 0}
-                    onClick={() => handleMoveService(idx, 'up')}
-                    aria-label={isRtl ? 'تحريك الخدمة لأعلى' : 'Move service up'}
-                    className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-700 cursor-pointer"
-                  >
-                    <ArrowUp size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={idx === servicesDraft.length - 1}
-                    onClick={() => handleMoveService(idx, 'down')}
-                    aria-label={isRtl ? 'تحريك الخدمة لأسفل' : 'Move service down'}
-                    className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-700 cursor-pointer"
-                  >
-                    <ArrowDown size={13} />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={servicesDraft.length <= 1}
-                    onClick={() =>
-                      setServicesDraft((prev) => prev.filter((_, rIdx) => rIdx !== idx))
-                    }
-                    aria-label={isRtl ? 'حذف الخدمة' : 'Remove service'}
-                    className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                  </button>
+          {servicesDraft.map((row, idx) => {
+            const service = row.item;
+            return (
+              <div
+                key={row.uid}
+                className="rounded-xl border border-gray-200 bg-[#F6F7F9]/60 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#1E232A]">
+                    {isRtl ? `الخدمة #${idx + 1}` : `Service #${idx + 1}`}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveService(idx, 'up')}
+                      aria-label={isRtl ? 'تحريك الخدمة لأعلى' : 'Move service up'}
+                      className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-700 cursor-pointer"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === servicesDraft.length - 1}
+                      onClick={() => handleMoveService(idx, 'down')}
+                      aria-label={isRtl ? 'تحريك الخدمة لأسفل' : 'Move service down'}
+                      className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-700 cursor-pointer"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={servicesDraft.length <= 1}
+                      onClick={() =>
+                        setServicesDraft((prev) => prev.filter((_, rIdx) => rIdx !== idx))
+                      }
+                      aria-label={isRtl ? 'حذف الخدمة' : 'Remove service'}
+                      className="p-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 disabled:opacity-40 text-rose-700 cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    {isRtl ? 'عنوان الخدمة (عربي)' : 'Service Title (Arabic)'}
-                  </label>
-                  <input
-                    type="text"
-                    dir="rtl"
-                    value={service.title_ar}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setServicesDraft((prev) =>
-                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, title_ar: val } : row)),
-                      );
-                    }}
-                    className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    {isRtl ? 'عنوان الخدمة (إنجليزي)' : 'Service Title (English)'}
-                  </label>
-                  <input
-                    type="text"
-                    dir="ltr"
-                    value={service.title_en}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setServicesDraft((prev) =>
-                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, title_en: val } : row)),
-                      );
-                    }}
-                    className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    {isRtl ? 'وصف الخدمة (عربي)' : 'Service Description (Arabic)'}
-                  </label>
-                  <textarea
-                    rows={2}
-                    dir="rtl"
-                    value={service.desc_ar}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setServicesDraft((prev) =>
-                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, desc_ar: val } : row)),
-                      );
-                    }}
-                    className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
-                    {isRtl ? 'وصف الخدمة (إنجليزي)' : 'Service Description (English)'}
-                  </label>
-                  <textarea
-                    rows={2}
-                    dir="ltr"
-                    value={service.desc_en}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setServicesDraft((prev) =>
-                        prev.map((row, rIdx) => (rIdx === idx ? { ...row, desc_en: val } : row)),
-                      );
-                    }}
-                    className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor={`svc-title-ar-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
+                      {isRtl ? 'عنوان الخدمة (عربي)' : 'Service Title (Arabic)'}
+                    </label>
+                    <input
+                      id={`svc-title-ar-${row.uid}`}
+                      type="text"
+                      dir="rtl"
+                      value={service.title_ar}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setServicesDraft((prev) =>
+                          prev.map((entry, rIdx) =>
+                            rIdx === idx
+                              ? { ...entry, item: { ...entry.item, title_ar: val } }
+                              : entry,
+                          ),
+                        );
+                      }}
+                      className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`svc-title-en-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
+                      {isRtl ? 'عنوان الخدمة (إنجليزي)' : 'Service Title (English)'}
+                    </label>
+                    <input
+                      id={`svc-title-en-${row.uid}`}
+                      type="text"
+                      dir="ltr"
+                      value={service.title_en}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setServicesDraft((prev) =>
+                          prev.map((entry, rIdx) =>
+                            rIdx === idx
+                              ? { ...entry, item: { ...entry.item, title_en: val } }
+                              : entry,
+                          ),
+                        );
+                      }}
+                      className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`svc-desc-ar-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
+                      {isRtl ? 'وصف الخدمة (عربي)' : 'Service Description (Arabic)'}
+                    </label>
+                    <textarea
+                      id={`svc-desc-ar-${row.uid}`}
+                      rows={2}
+                      dir="rtl"
+                      value={service.desc_ar}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setServicesDraft((prev) =>
+                          prev.map((entry, rIdx) =>
+                            rIdx === idx
+                              ? { ...entry, item: { ...entry.item, desc_ar: val } }
+                              : entry,
+                          ),
+                        );
+                      }}
+                      className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`svc-desc-en-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
+                      {isRtl ? 'وصف الخدمة (إنجليزي)' : 'Service Description (English)'}
+                    </label>
+                    <textarea
+                      id={`svc-desc-en-${row.uid}`}
+                      rows={2}
+                      dir="ltr"
+                      value={service.desc_en}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setServicesDraft((prev) =>
+                          prev.map((entry, rIdx) =>
+                            rIdx === idx
+                              ? { ...entry, item: { ...entry.item, desc_en: val } }
+                              : entry,
+                          ),
+                        );
+                      }}
+                      className="w-full bg-white border border-gray-200 focus:border-terracotta-500 focus:outline-none rounded-lg px-3 py-2 text-xs text-[#1E232A]"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -1304,10 +1380,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-title-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'العنوان الرئيسي (عربي)' : 'About Title (Arabic)'}
               </label>
               <input
+                id="about-title-ar"
                 type="text"
                 dir="rtl"
                 value={aboutDraft.title_ar}
@@ -1316,10 +1396,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-title-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'العنوان الرئيسي (إنجليزي)' : 'About Title (English)'}
               </label>
               <input
+                id="about-title-en"
                 type="text"
                 dir="ltr"
                 value={aboutDraft.title_en}
@@ -1329,10 +1413,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-subtitle-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'العنوان الفرعي (عربي)' : 'About Subtitle (Arabic)'}
               </label>
               <input
+                id="about-subtitle-ar"
                 type="text"
                 dir="rtl"
                 value={aboutDraft.subtitle_ar}
@@ -1343,10 +1431,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-subtitle-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'العنوان الفرعي (إنجليزي)' : 'About Subtitle (English)'}
               </label>
               <input
+                id="about-subtitle-en"
                 type="text"
                 dir="ltr"
                 value={aboutDraft.subtitle_en}
@@ -1358,10 +1450,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-story-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'قصة المصنع (عربي)' : 'Factory Story (Arabic)'}
               </label>
               <textarea
+                id="about-story-ar"
                 rows={3}
                 dir="rtl"
                 value={aboutDraft.story_ar}
@@ -1370,10 +1466,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-story-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'قصة المصنع (إنجليزي)' : 'Factory Story (English)'}
               </label>
               <textarea
+                id="about-story-en"
                 rows={3}
                 dir="ltr"
                 value={aboutDraft.story_en}
@@ -1383,10 +1483,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-quality-title-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'عنوان التزام الجودة (عربي)' : 'Quality Commitment Title (Arabic)'}
               </label>
               <input
+                id="about-quality-title-ar"
                 type="text"
                 dir="rtl"
                 value={aboutDraft.our_values_title_ar}
@@ -1397,10 +1501,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-quality-title-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'عنوان التزام الجودة (إنجليزي)' : 'Quality Commitment Title (English)'}
               </label>
               <input
+                id="about-quality-title-en"
                 type="text"
                 dir="ltr"
                 value={aboutDraft.our_values_title_en}
@@ -1412,10 +1520,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-quality-text-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'نص التزام الجودة (عربي)' : 'Quality Commitment Text (Arabic)'}
               </label>
               <textarea
+                id="about-quality-text-ar"
                 rows={2}
                 dir="rtl"
                 value={aboutDraft.our_values_text_ar}
@@ -1426,10 +1538,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-quality-text-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'نص التزام الجودة (إنجليزي)' : 'Quality Commitment Text (English)'}
               </label>
               <textarea
+                id="about-quality-text-en"
                 rows={2}
                 dir="ltr"
                 value={aboutDraft.our_values_text_en}
@@ -1441,10 +1557,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-vision-title-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'عنوان الرؤية (عربي)' : 'Vision Title (Arabic)'}
               </label>
               <input
+                id="about-vision-title-ar"
                 type="text"
                 dir="rtl"
                 value={aboutDraft.vision_title_ar}
@@ -1455,10 +1575,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-vision-title-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'عنوان الرؤية (إنجليزي)' : 'Vision Title (English)'}
               </label>
               <input
+                id="about-vision-title-en"
                 type="text"
                 dir="ltr"
                 value={aboutDraft.vision_title_en}
@@ -1470,10 +1594,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-vision-ar"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'نص الرؤية (عربي)' : 'Vision Statement (Arabic)'}
               </label>
               <textarea
+                id="about-vision-ar"
                 rows={2}
                 dir="rtl"
                 value={aboutDraft.vision_ar}
@@ -1482,10 +1610,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-[#1E232A] mb-1">
+              <label
+                htmlFor="about-vision-en"
+                className="block text-xs font-bold text-[#1E232A] mb-1"
+              >
                 {isRtl ? 'نص الرؤية (إنجليزي)' : 'Vision Statement (English)'}
               </label>
               <textarea
+                id="about-vision-en"
                 rows={2}
                 dir="ltr"
                 value={aboutDraft.vision_en}
@@ -1508,7 +1640,10 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
                     ...prev,
                     mission: [
                       ...prev.mission,
-                      { title_ar: '', title_en: '', desc_ar: '', desc_en: '' },
+                      {
+                        uid: makeDraftUid('mission'),
+                        item: { title_ar: '', title_en: '', desc_ar: '', desc_en: '' },
+                      },
                     ],
                   }))
                 }
@@ -1521,10 +1656,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                <label
+                  htmlFor="about-mission-title-ar"
+                  className="block text-[11px] font-semibold text-gray-600 mb-1"
+                >
                   {isRtl ? 'عنوان قسم المهمة (عربي)' : 'Mission Heading (Arabic)'}
                 </label>
                 <input
+                  id="about-mission-title-ar"
                   type="text"
                   dir="rtl"
                   value={aboutDraft.mission_title_ar}
@@ -1535,10 +1674,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                <label
+                  htmlFor="about-mission-title-en"
+                  className="block text-[11px] font-semibold text-gray-600 mb-1"
+                >
                   {isRtl ? 'عنوان قسم المهمة (إنجليزي)' : 'Mission Heading (English)'}
                 </label>
                 <input
+                  id="about-mission-title-en"
                   type="text"
                   dir="ltr"
                   value={aboutDraft.mission_title_en}
@@ -1551,94 +1694,141 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              {aboutDraft.mission.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-gray-200 bg-white p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 relative"
-                >
-                  <div className="md:col-span-2 flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-gray-500">#{idx + 1}</span>
-                    <button
-                      type="button"
-                      disabled={aboutDraft.mission.length <= 1}
-                      onClick={() =>
-                        setAboutDraft((prev) => ({
-                          ...prev,
-                          mission: prev.mission.filter((_, rIdx) => rIdx !== idx),
-                        }))
-                      }
-                      aria-label={isRtl ? 'حذف بند المهمة' : 'Remove mission item'}
-                      className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+              {aboutDraft.mission.map((row, idx) => {
+                const item = row.item;
+                return (
+                  <div
+                    key={row.uid}
+                    className="rounded-xl border border-gray-200 bg-white p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 relative"
+                  >
+                    <div className="md:col-span-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-gray-500">#{idx + 1}</span>
+                      <button
+                        type="button"
+                        disabled={aboutDraft.mission.length <= 1}
+                        onClick={() =>
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            mission: prev.mission.filter((_, rIdx) => rIdx !== idx),
+                          }))
+                        }
+                        aria-label={isRtl ? 'حذف بند المهمة' : 'Remove mission item'}
+                        className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`mission-title-ar-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'العنوان بالعربية' : 'Arabic title'}
+                      </label>
+                      <input
+                        id={`mission-title-ar-${row.uid}`}
+                        type="text"
+                        dir="rtl"
+                        placeholder={isRtl ? 'العنوان بالعربية' : 'Arabic title'}
+                        value={item.title_ar}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            mission: prev.mission.map((entry, mIdx) =>
+                              mIdx === idx
+                                ? { ...entry, item: { ...entry.item, title_ar: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`mission-title-en-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'العنوان بالإنجليزية' : 'English title'}
+                      </label>
+                      <input
+                        id={`mission-title-en-${row.uid}`}
+                        type="text"
+                        dir="ltr"
+                        placeholder={isRtl ? 'العنوان بالإنجليزية' : 'English title'}
+                        value={item.title_en}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            mission: prev.mission.map((entry, mIdx) =>
+                              mIdx === idx
+                                ? { ...entry, item: { ...entry.item, title_en: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`mission-desc-ar-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'الوصف بالعربية' : 'Arabic description'}
+                      </label>
+                      <textarea
+                        id={`mission-desc-ar-${row.uid}`}
+                        rows={2}
+                        dir="rtl"
+                        placeholder={isRtl ? 'الوصف بالعربية' : 'Arabic description'}
+                        value={item.desc_ar}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            mission: prev.mission.map((entry, mIdx) =>
+                              mIdx === idx
+                                ? { ...entry, item: { ...entry.item, desc_ar: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`mission-desc-en-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'الوصف بالإنجليزية' : 'English description'}
+                      </label>
+                      <textarea
+                        id={`mission-desc-en-${row.uid}`}
+                        rows={2}
+                        dir="ltr"
+                        placeholder={isRtl ? 'الوصف بالإنجليزية' : 'English description'}
+                        value={item.desc_en}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            mission: prev.mission.map((entry, mIdx) =>
+                              mIdx === idx
+                                ? { ...entry, item: { ...entry.item, desc_en: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
                   </div>
-                  <input
-                    type="text"
-                    dir="rtl"
-                    placeholder={isRtl ? 'العنوان بالعربية' : 'Arabic title'}
-                    value={item.title_ar}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        mission: prev.mission.map((m, mIdx) =>
-                          mIdx === idx ? { ...m, title_ar: val } : m,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    dir="ltr"
-                    placeholder={isRtl ? 'العنوان بالإنجليزية' : 'English title'}
-                    value={item.title_en}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        mission: prev.mission.map((m, mIdx) =>
-                          mIdx === idx ? { ...m, title_en: val } : m,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                  <textarea
-                    rows={2}
-                    dir="rtl"
-                    placeholder={isRtl ? 'الوصف بالعربية' : 'Arabic description'}
-                    value={item.desc_ar}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        mission: prev.mission.map((m, mIdx) =>
-                          mIdx === idx ? { ...m, desc_ar: val } : m,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                  <textarea
-                    rows={2}
-                    dir="ltr"
-                    placeholder={isRtl ? 'الوصف بالإنجليزية' : 'English description'}
-                    value={item.desc_en}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        mission: prev.mission.map((m, mIdx) =>
-                          mIdx === idx ? { ...m, desc_en: val } : m,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -1655,7 +1845,10 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
                     ...prev,
                     values: [
                       ...prev.values,
-                      { title_ar: '', title_en: '', desc_ar: '', desc_en: '' },
+                      {
+                        uid: makeDraftUid('val'),
+                        item: { title_ar: '', title_en: '', desc_ar: '', desc_en: '' },
+                      },
                     ],
                   }))
                 }
@@ -1668,10 +1861,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                <label
+                  htmlFor="about-values-title-ar"
+                  className="block text-[11px] font-semibold text-gray-600 mb-1"
+                >
                   {isRtl ? 'عنوان قسم القيم (عربي)' : 'Values Heading (Arabic)'}
                 </label>
                 <input
+                  id="about-values-title-ar"
                   type="text"
                   dir="rtl"
                   value={aboutDraft.values_title_ar}
@@ -1682,10 +1879,14 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                <label
+                  htmlFor="about-values-title-en"
+                  className="block text-[11px] font-semibold text-gray-600 mb-1"
+                >
                   {isRtl ? 'عنوان قسم القيم (إنجليزي)' : 'Values Heading (English)'}
                 </label>
                 <input
+                  id="about-values-title-en"
                   type="text"
                   dir="ltr"
                   value={aboutDraft.values_title_en}
@@ -1698,94 +1899,141 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              {aboutDraft.values.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-xl border border-gray-200 bg-white p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5"
-                >
-                  <div className="md:col-span-2 flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-gray-500">#{idx + 1}</span>
-                    <button
-                      type="button"
-                      disabled={aboutDraft.values.length <= 1}
-                      onClick={() =>
-                        setAboutDraft((prev) => ({
-                          ...prev,
-                          values: prev.values.filter((_, rIdx) => rIdx !== idx),
-                        }))
-                      }
-                      aria-label={isRtl ? 'حذف الميزة' : 'Remove value item'}
-                      className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+              {aboutDraft.values.map((row, idx) => {
+                const item = row.item;
+                return (
+                  <div
+                    key={row.uid}
+                    className="rounded-xl border border-gray-200 bg-white p-3 grid grid-cols-1 md:grid-cols-2 gap-2.5"
+                  >
+                    <div className="md:col-span-2 flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-gray-500">#{idx + 1}</span>
+                      <button
+                        type="button"
+                        disabled={aboutDraft.values.length <= 1}
+                        onClick={() =>
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            values: prev.values.filter((_, rIdx) => rIdx !== idx),
+                          }))
+                        }
+                        aria-label={isRtl ? 'حذف الميزة' : 'Remove value item'}
+                        className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`value-title-ar-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'العنوان بالعربية' : 'Arabic title'}
+                      </label>
+                      <input
+                        id={`value-title-ar-${row.uid}`}
+                        type="text"
+                        dir="rtl"
+                        placeholder={isRtl ? 'العنوان بالعربية' : 'Arabic title'}
+                        value={item.title_ar}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            values: prev.values.map((entry, vIdx) =>
+                              vIdx === idx
+                                ? { ...entry, item: { ...entry.item, title_ar: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`value-title-en-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'العنوان بالإنجليزية' : 'English title'}
+                      </label>
+                      <input
+                        id={`value-title-en-${row.uid}`}
+                        type="text"
+                        dir="ltr"
+                        placeholder={isRtl ? 'العنوان بالإنجليزية' : 'English title'}
+                        value={item.title_en}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            values: prev.values.map((entry, vIdx) =>
+                              vIdx === idx
+                                ? { ...entry, item: { ...entry.item, title_en: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`value-desc-ar-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'الوصف بالعربية' : 'Arabic description'}
+                      </label>
+                      <textarea
+                        id={`value-desc-ar-${row.uid}`}
+                        rows={2}
+                        dir="rtl"
+                        placeholder={isRtl ? 'الوصف بالعربية' : 'Arabic description'}
+                        value={item.desc_ar}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            values: prev.values.map((entry, vIdx) =>
+                              vIdx === idx
+                                ? { ...entry, item: { ...entry.item, desc_ar: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`value-desc-en-${row.uid}`}
+                        className="block text-[11px] font-semibold text-gray-600 mb-1"
+                      >
+                        {isRtl ? 'الوصف بالإنجليزية' : 'English description'}
+                      </label>
+                      <textarea
+                        id={`value-desc-en-${row.uid}`}
+                        rows={2}
+                        dir="ltr"
+                        placeholder={isRtl ? 'الوصف بالإنجليزية' : 'English description'}
+                        value={item.desc_en}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setAboutDraft((prev) => ({
+                            ...prev,
+                            values: prev.values.map((entry, vIdx) =>
+                              vIdx === idx
+                                ? { ...entry, item: { ...entry.item, desc_en: val } }
+                                : entry,
+                            ),
+                          }));
+                        }}
+                        className="w-full bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
+                      />
+                    </div>
                   </div>
-                  <input
-                    type="text"
-                    dir="rtl"
-                    placeholder={isRtl ? 'العنوان بالعربية' : 'Arabic title'}
-                    value={item.title_ar}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        values: prev.values.map((v, vIdx) =>
-                          vIdx === idx ? { ...v, title_ar: val } : v,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    dir="ltr"
-                    placeholder={isRtl ? 'العنوان بالإنجليزية' : 'English title'}
-                    value={item.title_en}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        values: prev.values.map((v, vIdx) =>
-                          vIdx === idx ? { ...v, title_en: val } : v,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                  <textarea
-                    rows={2}
-                    dir="rtl"
-                    placeholder={isRtl ? 'الوصف بالعربية' : 'Arabic description'}
-                    value={item.desc_ar}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        values: prev.values.map((v, vIdx) =>
-                          vIdx === idx ? { ...v, desc_ar: val } : v,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                  <textarea
-                    rows={2}
-                    dir="ltr"
-                    placeholder={isRtl ? 'الوصف بالإنجليزية' : 'English description'}
-                    value={item.desc_en}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAboutDraft((prev) => ({
-                        ...prev,
-                        values: prev.values.map((v, vIdx) =>
-                          vIdx === idx ? { ...v, desc_en: val } : v,
-                        ),
-                      }));
-                    }}
-                    className="bg-[#F6F7F9] border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs"
-                  />
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

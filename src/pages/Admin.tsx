@@ -145,10 +145,10 @@ function mapUpdatePasswordError(rawError: string | undefined, language: SiteLang
   const isAr = language === 'ar';
   const normalized = (rawError ?? '').trim().toLowerCase();
 
-  if (normalized.includes('at least 6')) {
+  if (normalized.includes('at least 8') || normalized.includes('at least 6')) {
     return isAr
-      ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'
-      : 'Password must be at least 6 characters.';
+      ? 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.'
+      : 'Password must be at least 8 characters.';
   }
   if (normalized.includes('different from the old')) {
     return isAr
@@ -505,11 +505,11 @@ const Admin: React.FC = () => {
       setRecoveryError(null);
 
       if (!session) return;
-      if (newPassword.length < 6) {
+      if (newPassword.length < 8) {
         setRecoveryError(
           isRtl
-            ? 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.'
-            : 'Password must be at least 6 characters.',
+            ? 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.'
+            : 'Password must be at least 8 characters.',
         );
         return;
       }
@@ -827,7 +827,7 @@ const Admin: React.FC = () => {
                     type={showRecoveryPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="••••••••"
@@ -869,7 +869,7 @@ const Admin: React.FC = () => {
                     type={showRecoveryPassword ? 'text' : 'password'}
                     autoComplete="new-password"
                     required
-                    minLength={6}
+                    minLength={8}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="••••••••"

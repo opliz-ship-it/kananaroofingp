@@ -34,6 +34,11 @@ import {
   type ThicknessOptionItem,
 } from '../../lib/supabase';
 import AdminDrawer from './AdminDrawer';
+import {
+  makeDraftUid,
+  toKeyedDraftRows,
+  type KeyedDraftRow,
+} from './draftKeys';
 
 export interface AdminSpecsAndColorsProps {
   language: SiteLang;
@@ -329,21 +334,6 @@ export function serializeThicknessesJson(
   return { ok: true, json: JSON.stringify(normalized) };
 }
 
-interface KeyedDraftRow<T> {
-  uid: string;
-  item: T;
-}
-
-let nextRowUidCounter = 0;
-function makeRowUid(prefix: string): string {
-  nextRowUidCounter += 1;
-  return `${prefix}-${nextRowUidCounter}`;
-}
-
-function toKeyedRows<T>(prefix: string, items: T[]): Array<KeyedDraftRow<T>> {
-  return items.map((item) => ({ uid: makeRowUid(prefix), item }));
-}
-
 function getContrastTextClass(hex: string): string {
   const normalized = normalizeHexColor(hex);
   const r = Number.parseInt(normalized.slice(0, 2), 16);
@@ -394,7 +384,7 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
 
   // --- 3. Quoteable Products state ---
   const [productsDraft, setProductsDraft] = useState<Array<KeyedDraftRow<ProductOptionItem>>>(() =>
-    toKeyedRows('prod', parseProductsFromSettings(siteSettings.products_json)),
+    toKeyedDraftRows('prod', parseProductsFromSettings(siteSettings.products_json)),
   );
   const [isSavingProducts, setIsSavingProducts] = useState(false);
   const [productsError, setProductsError] = useState<string | null>(null);
@@ -402,7 +392,7 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
   // --- 4. Thicknesses state ---
   const [thicknessesDraft, setThicknessesDraft] = useState<
     Array<KeyedDraftRow<ThicknessOptionItem>>
-  >(() => toKeyedRows('thick', parseThicknessesFromSettings(siteSettings.thicknesses_json)));
+  >(() => toKeyedDraftRows('thick', parseThicknessesFromSettings(siteSettings.thicknesses_json)));
   const [isSavingThicknesses, setIsSavingThicknesses] = useState(false);
   const [thicknessesError, setThicknessesError] = useState<string | null>(null);
 
@@ -422,12 +412,12 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
   }, [siteSettings.hero_starting_price_ar, siteSettings.hero_starting_price_en]);
 
   useEffect(() => {
-    setProductsDraft(toKeyedRows('prod', parseProductsFromSettings(siteSettings.products_json)));
+    setProductsDraft(toKeyedDraftRows('prod', parseProductsFromSettings(siteSettings.products_json)));
   }, [siteSettings.products_json]);
 
   useEffect(() => {
     setThicknessesDraft(
-      toKeyedRows('thick', parseThicknessesFromSettings(siteSettings.thicknesses_json)),
+      toKeyedDraftRows('thick', parseThicknessesFromSettings(siteSettings.thicknesses_json)),
     );
   }, [siteSettings.thicknesses_json]);
 
@@ -437,8 +427,16 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
   );
 
   const orderedSpecs = useMemo(() => {
-    const source = roofSpecs.length > 0 ? roofSpecs : defaultSpecs;
-    return [...source].sort((a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id));
+    const byId = new Map<string, RoofSpecRow>();
+    for (const fallback of defaultSpecs) {
+      byId.set(fallback.id, fallback);
+    }
+    for (const row of roofSpecs) {
+      byId.set(row.id, row);
+    }
+    return [...byId.values()].sort(
+      (a, b) => a.sort_order - b.sort_order || a.id.localeCompare(b.id),
+    );
   }, [roofSpecs]);
 
   const nextColorSortOrder = useMemo(() => {
@@ -653,7 +651,7 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
     setProductsDraft((prev) => [
       ...prev,
       {
-        uid: makeRowUid('prod'),
+        uid: makeDraftUid('prod'),
         item: {
           id: `product-${nextOrder}-${Date.now().toString(36).slice(-3)}`,
           name_ar: '',
@@ -721,7 +719,7 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
     setThicknessesDraft((prev) => [
       ...prev,
       {
-        uid: makeRowUid('thick'),
+        uid: makeDraftUid('thick'),
         item: {
           id: '',
           label_ar: '',
@@ -733,6 +731,22 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         },
       },
     ]);
+  };
+
+  const handleMoveThickness = (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= thicknessesDraft.length) return;
+    setThicknessesError(null);
+    setThicknessesDraft((prev) => {
+      const next = [...prev];
+      const temp = next[index];
+      next[index] = next[targetIndex];
+      next[targetIndex] = temp;
+      return next.map((row, idx) => ({
+        ...row,
+        item: { ...row.item, sort_order: idx + 1 },
+      }));
+    });
   };
 
   const handleSaveThicknesses = async () => {
@@ -914,9 +928,7 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                     className="h-20 px-3.5 py-2.5 flex items-start justify-between border-b border-black/10"
                     style={{ backgroundColor: `#${hex}` }}
                   >
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-black/25 backdrop-blur-xs text-white`}
-                    >
+                    <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-slate-900/80 backdrop-blur-xs text-white shadow-xs">
                       #{hex}
                     </span>
                     <span
@@ -951,7 +963,7 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-1.5 pt-2.5 border-t border-gray-100">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2.5 border-t border-gray-100">
                       <button
                         type="button"
                         disabled={busyColorId !== null}
@@ -1173,10 +1185,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                 }`}
               >
                 <div className="lg:col-span-2">
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                  <label
+                    htmlFor={`prod-id-${row.uid}`}
+                    className="block text-[11px] font-semibold text-gray-600 mb-1"
+                  >
                     {isRtl ? 'المعرف (ID)' : 'ID'}
                   </label>
                   <input
+                    id={`prod-id-${row.uid}`}
                     type="text"
                     dir="ltr"
                     value={item.id}
@@ -1193,10 +1209,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                 </div>
 
                 <div className="lg:col-span-4">
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                  <label
+                    htmlFor={`prod-ar-${row.uid}`}
+                    className="block text-[11px] font-semibold text-gray-600 mb-1"
+                  >
                     {isRtl ? 'اسم المنتج (عربي)' : 'Arabic Name'}
                   </label>
                   <input
+                    id={`prod-ar-${row.uid}`}
                     type="text"
                     dir="rtl"
                     value={item.name_ar}
@@ -1215,10 +1235,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                 </div>
 
                 <div className="lg:col-span-4">
-                  <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                  <label
+                    htmlFor={`prod-en-${row.uid}`}
+                    className="block text-[11px] font-semibold text-gray-600 mb-1"
+                  >
                     {isRtl ? 'اسم المنتج (إنجليزي)' : 'English Name'}
                   </label>
                   <input
+                    id={`prod-en-${row.uid}`}
                     type="text"
                     dir="ltr"
                     value={item.name_en}
@@ -1375,10 +1399,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
               >
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
                   <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                    <label
+                      htmlFor={`thick-id-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
                       {isRtl ? 'السُمك (ID)' : 'Value / ID'}
                     </label>
                     <input
+                      id={`thick-id-${row.uid}`}
                       type="text"
                       dir="ltr"
                       value={item.id}
@@ -1396,10 +1424,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                   </div>
 
                   <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                    <label
+                      htmlFor={`thick-ar-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
                       {isRtl ? 'العنوان (عربي)' : 'Arabic Label'}
                     </label>
                     <input
+                      id={`thick-ar-${row.uid}`}
                       type="text"
                       dir="rtl"
                       value={item.label_ar}
@@ -1418,10 +1450,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                   </div>
 
                   <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                    <label
+                      htmlFor={`thick-en-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
                       {isRtl ? 'العنوان (إنجليزي)' : 'English Label'}
                     </label>
                     <input
+                      id={`thick-en-${row.uid}`}
                       type="text"
                       dir="ltr"
                       value={item.label_en}
@@ -1440,6 +1476,24 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                   </div>
 
                   <div className="lg:col-span-2 flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveThickness(idx, 'up')}
+                      aria-label={isRtl ? 'تحريك السماكة لأعلى' : 'Move thickness up'}
+                      className="p-2 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-700 cursor-pointer"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === thicknessesDraft.length - 1}
+                      onClick={() => handleMoveThickness(idx, 'down')}
+                      aria-label={isRtl ? 'تحريك السماكة لأسفل' : 'Move thickness down'}
+                      className="p-2 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 disabled:opacity-40 text-gray-700 cursor-pointer"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
                     <button
                       type="button"
                       onClick={() =>
@@ -1490,10 +1544,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                    <label
+                      htmlFor={`thick-purlin-ar-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
                       {isRtl ? 'قاعدة المدادات (عربي)' : 'Purlin Rule (Arabic)'}
                     </label>
                     <input
+                      id={`thick-purlin-ar-${row.uid}`}
                       type="text"
                       dir="rtl"
                       value={item.purlin_ar ?? ''}
@@ -1512,10 +1570,14 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                    <label
+                      htmlFor={`thick-purlin-en-${row.uid}`}
+                      className="block text-[11px] font-semibold text-gray-600 mb-1"
+                    >
                       {isRtl ? 'قاعدة المدادات (إنجليزي)' : 'Purlin Rule (English)'}
                     </label>
                     <input
+                      id={`thick-purlin-en-${row.uid}`}
                       type="text"
                       dir="ltr"
                       value={item.purlin_en ?? ''}

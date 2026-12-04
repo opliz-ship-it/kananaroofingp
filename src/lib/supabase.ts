@@ -238,6 +238,23 @@ export function isValidHttpUrl(val?: string | null): boolean {
 }
 
 /**
+ * Validates that a root-relative path starts with a single `/` without backslashes,
+ * whitespace, or control characters, and stays on the same origin when resolved.
+ */
+export function isValidRootRelativePath(val?: string | null): boolean {
+  if (!val || typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || /[\\\s\r\n\0]/.test(trimmed)) {
+    return false;
+  }
+  try {
+    return new URL(trimmed, 'https://kananaroof.com').origin === 'https://kananaroof.com';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Validates bundled `asset:` keys, single-slash root-relative paths, or safe HTTP/HTTPS URLs.
  */
 export function isValidAssetUrl(val?: string | null): boolean {
@@ -245,9 +262,7 @@ export function isValidAssetUrl(val?: string | null): boolean {
   const trimmed = val.trim();
   if (!trimmed) return false;
   if (BUNDLED_ASSET_KEY_PATTERN.test(trimmed)) return true;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !/[\r\n\0]/.test(trimmed)) {
-    return true;
-  }
+  if (isValidRootRelativePath(trimmed)) return true;
   return isValidHttpUrl(trimmed);
 }
 

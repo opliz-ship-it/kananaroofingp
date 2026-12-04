@@ -579,6 +579,45 @@ describe('AdminSpecsAndColors interactive workflows', () => {
     expect(upsertSiteSettingsMock).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
+
+  it('merges partial DB roof_specs with defaultSpecs and reorders thicknesses cleanly', async () => {
+    upsertSiteSettingsMock.mockResolvedValue({ ok: true });
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onNotify = vi.fn();
+
+    render(
+      React.createElement(AdminSpecsAndColors, {
+        language: 'en',
+        accessToken: 'jwt-token',
+        roofColors: makeSampleColors(),
+        roofSpecs: makeSampleSpecs(),
+        siteSettings: makeSampleSettings(),
+        onRefreshAll,
+        onNotify,
+      }),
+    );
+
+    // Partial roofSpecs (1 DB row) still displays all 10 technical spec cards
+    expect(screen.getByTestId('edit-spec-thermal')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-spec-warranty')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-spec-fire')).toBeInTheDocument();
+
+    // Move first thickness down and save
+    const moveDownThicknessBtns = screen.getAllByRole('button', { name: /move thickness down/i });
+    fireEvent.click(moveDownThicknessBtns[0]);
+    fireEvent.click(screen.getByRole('button', { name: /save thicknesses/i }));
+
+    await waitFor(() => {
+      expect(upsertSiteSettingsMock).toHaveBeenCalledWith(
+        'jwt-token',
+        expect.objectContaining({ thicknesses_json: expect.any(String) }),
+      );
+    });
+    const savedArg = upsertSiteSettingsMock.mock.calls[0][1] as { thicknesses_json: string };
+    const parsed = JSON.parse(savedArg.thicknesses_json) as ThicknessOptionItem[];
+    expect(parsed[0].id).toBe('2.5mm');
+    expect(parsed[1].id).toBe('2.0mm');
+  });
 });
 
 describe('AdminContentAndFaq interactive workflows', () => {
@@ -703,6 +742,33 @@ describe('AdminContentAndFaq interactive workflows', () => {
         'jwt-token',
         expect.objectContaining({ id: 'faq-2', sort_order: 1 }),
       );
+    });
+  });
+
+  it('calls onRefreshAll if FAQ reorder fails midway after persisting an earlier write', async () => {
+    upsertFaqItemMock
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, error: 'Mid-reorder failure' });
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onNotify = vi.fn();
+
+    render(
+      React.createElement(AdminContentAndFaq, {
+        language: 'en',
+        accessToken: 'jwt-token',
+        faqItems: makeSampleFaqs(),
+        siteSettings: makeSampleSettings(),
+        onRefreshAll,
+        onNotify,
+      }),
+    );
+
+    const moveDownBtns = screen.getAllByRole('button', { name: /move faq down/i });
+    fireEvent.click(moveDownBtns[0]);
+
+    await waitFor(() => {
+      expect(onRefreshAll).toHaveBeenCalledWith({ silent: true });
+      expect(onNotify).toHaveBeenCalledWith('error', expect.stringContaining('Mid-reorder failure'));
     });
   });
 });
@@ -876,6 +942,93 @@ describe('AdminMediaAndSettings interactive workflows', () => {
     expect(alertEl.textContent).not.toContain('different from the old');
     expect(alertEl.textContent).toContain('يجب أن تختلف كلمة المرور الجديدة');
   });
+
+  it('rejects backslash/protocol-relative URLs and invalid phones, and preserves unsaved drafts across refresh', async () => {
+    uploadToKananaBucketMock.mockResolvedValueOnce({
+      url: 'https://example.supabase.co/storage/v1/object/public/kanana-media/brand_logo/new-logo.webp',
+    });
+    upsertSiteMediaMock.mockResolvedValue({ ok: true });
+    upsertSiteSettingsMock.mockResolvedValue({ ok: true });
+    const onRefreshAll = vi.fn().mockResolvedValue(undefined);
+    const onNotify = vi.fn();
+
+    const initialMedia = makeSampleMedia();
+    const initialSettings = makeSampleSettings();
+
+    const { rerender } = render(
+      React.createElement(AdminMediaAndSettings, {
+        language: 'en',
+        accessToken: 'jwt-token',
+        siteMedia: initialMedia,
+        siteSettings: initialSettings,
+        onRefreshAll,
+        onNotify,
+      }),
+    );
+
+    // Reject /\\evil.com and //evil.com in media slot and catalog PDF
+    const heroUrlInput = screen.getByTestId('media-url-hero_bg') as HTMLInputElement;
+    fireEvent.change(heroUrlInput, { target: { value: '/\\evil.com/x.png' } });
+    fireEvent.click(screen.getByTestId('media-save-hero_bg'));
+    expect(upsertSiteMediaMock).not.toHaveBeenCalled();
+
+    fireEvent.change(heroUrlInput, { target: { value: '//evil.com/x.png' } });
+    fireEvent.click(screen.getByTestId('media-save-hero_bg'));
+    expect(upsertSiteMediaMock).not.toHaveBeenCalled();
+
+    const pdfUrlInput = screen.getByLabelText(/catalog pdf url/i) as HTMLInputElement;
+    fireEvent.change(pdfUrlInput, { target: { value: '/\\evil.com/catalog.pdf' } });
+    fireEvent.click(screen.getByRole('button', { name: /save catalog pdf/i }));
+    expect(upsertSiteSettingsMock).not.toHaveBeenCalled();
+
+    // Reject invalid phone like "abc"
+    const phoneInput = screen.getByLabelText(/^phone number \*/i) as HTMLInputElement;
+    fireEvent.change(phoneInput, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: /save factory settings/i }));
+    expect(upsertSiteSettingsMock).not.toHaveBeenCalled();
+
+    // Stage unsaved brand_logo upload and unsaved phone edit
+    fireEvent.change(phoneInput, { target: { value: '+201099887766' } });
+    const logoUpload = screen.getByTestId('media-upload-brand_logo') as HTMLInputElement;
+    fireEvent.change(logoUpload, {
+      target: { files: [new File(['logo'], 'logo.webp', { type: 'image/webp' })] },
+    });
+    await waitFor(() => {
+      expect((screen.getByTestId('media-url-brand_logo') as HTMLInputElement).value).toContain(
+        'new-logo.webp',
+      );
+    });
+
+    // Simulate saving hero_bg and parent refreshing with new array/object references
+    fireEvent.change(heroUrlInput, { target: { value: 'https://cdn.example.com/hero-v2.webp' } });
+    fireEvent.click(screen.getByTestId('media-save-hero_bg'));
+    await waitFor(() => {
+      expect(upsertSiteMediaMock).toHaveBeenCalledTimes(1);
+    });
+
+    rerender(
+      React.createElement(AdminMediaAndSettings, {
+        language: 'en',
+        accessToken: 'jwt-token',
+        siteMedia: initialMedia.map((row) =>
+          row.slot_key === 'hero_bg'
+            ? { ...row, media_url: 'https://cdn.example.com/hero-v2.webp' }
+            : { ...row },
+        ),
+        siteSettings: { ...initialSettings },
+        onRefreshAll,
+        onNotify,
+      }),
+    );
+
+    // Unsaved brand_logo upload & unsaved phone edit remain intact!
+    expect((screen.getByTestId('media-url-brand_logo') as HTMLInputElement).value).toContain(
+      'new-logo.webp',
+    );
+    expect((screen.getByLabelText(/^phone number \*/i) as HTMLInputElement).value).toBe(
+      '+201099887766',
+    );
+  });
 });
 
 describe('Admin page integration for Specs, Content & Settings modules', () => {
@@ -949,5 +1102,60 @@ describe('Admin page integration for Specs, Content & Settings modules', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /factory, media & pdf/i }));
     expect(await screen.findByTestId('admin-media-settings-module')).toBeInTheDocument();
+  });
+
+  it('enforces minimum 8-character password in recovery modal matching AdminMediaAndSettings', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/en/admin#access_token=rec-jwt&refresh_token=rec-ref&expires_in=3600&type=recovery',
+    );
+    verifyKananaAdminMembershipMock.mockResolvedValueOnce(true);
+    fetchAdminSiteBundleMock.mockResolvedValueOnce({
+      quote_inquiries: [],
+      projects: [],
+      roof_colors: makeSampleColors(),
+      roof_specs: makeSampleSpecs(),
+      faq_items: makeSampleFaqs(),
+      site_media: makeSampleMedia(),
+      site_settings: makeSampleSettings(),
+    });
+
+    render(
+      React.createElement(
+        HelmetProvider,
+        null,
+        React.createElement(
+          MemoryRouter,
+          { initialEntries: ['/en/admin'] },
+          React.createElement(
+            LanguageProvider,
+            null,
+            React.createElement(
+              SiteDataProvider,
+              null,
+              React.createElement(
+                Routes,
+                null,
+                React.createElement(Route, {
+                  path: '/:lang/admin',
+                  element: React.createElement(Admin),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await screen.findByTestId('admin-recovery-modal');
+    fireEvent.change(screen.getByLabelText(/^new password$/i), { target: { value: '1234567' } });
+    fireEvent.change(screen.getByLabelText(/confirm new password/i), {
+      target: { value: '1234567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /update password/i }));
+
+    expect(updateAdminPasswordMock).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/8 characters/i);
   });
 });

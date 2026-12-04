@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Building2,
@@ -21,6 +21,7 @@ import {
   isValidHttpUrl,
   KANANA_DOCS_BUCKET,
   KANANA_MEDIA_BUCKET,
+  normalizeWhatsAppPhone,
   updateAdminPassword,
   uploadToKananaBucket,
   upsertSiteMedia,
@@ -86,11 +87,8 @@ const DEFAULT_CATALOG_PDF_URL = '/kanana-roofing-catalog.pdf';
 
 function isValidPdfTarget(raw: string): boolean {
   const trimmed = raw.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !/[\r\n\0]/.test(trimmed)) {
-    return true;
-  }
-  return isValidHttpUrl(trimmed);
+  if (!trimmed || /^asset:/i.test(trimmed)) return false;
+  return isValidAssetUrl(trimmed);
 }
 
 function isSafeWebsiteHostOrUrl(raw: string): boolean {
@@ -175,9 +173,9 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
   const isRtl = language === 'ar';
 
   // --- 1. Media Slots State ---
-  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>(() =>
-    buildInitialMediaDrafts(siteMedia),
-  );
+  const persistedMediaBySlot = useMemo(() => buildInitialMediaDrafts(siteMedia), [siteMedia]);
+  const [mediaUrls, setMediaUrls] = useState<Record<string, string>>(persistedMediaBySlot);
+  const lastPersistedMediaRef = useRef<Record<string, string> | null>(null);
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
   const [savingSlot, setSavingSlot] = useState<string | null>(null);
   const [slotErrors, setSlotErrors] = useState<Record<string, string>>({});
@@ -192,7 +190,43 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   // --- 3. Factory Info, Maps & Socials State ---
-  const [factoryForm, setFactoryForm] = useState(() => buildInitialFactoryForm(siteSettings));
+  const persistedFactory = useMemo(
+    () =>
+      buildInitialFactoryForm({
+        phone: siteSettings.phone ?? '',
+        display_phone: siteSettings.display_phone ?? '',
+        whatsapp: siteSettings.whatsapp ?? '',
+        email: siteSettings.email ?? '',
+        website: siteSettings.website ?? '',
+        address_ar: siteSettings.address_ar ?? '',
+        address_en: siteSettings.address_en ?? '',
+        working_hours_ar: siteSettings.working_hours_ar ?? '',
+        working_hours_en: siteSettings.working_hours_en ?? '',
+        google_maps_url: siteSettings.google_maps_url ?? '',
+        google_maps_embed_url: siteSettings.google_maps_embed_url ?? '',
+        facebook_url: siteSettings.facebook_url ?? '',
+        x_url: siteSettings.x_url ?? '',
+        instagram_url: siteSettings.instagram_url ?? '',
+      }),
+    [
+      siteSettings.phone,
+      siteSettings.display_phone,
+      siteSettings.whatsapp,
+      siteSettings.email,
+      siteSettings.website,
+      siteSettings.address_ar,
+      siteSettings.address_en,
+      siteSettings.working_hours_ar,
+      siteSettings.working_hours_en,
+      siteSettings.google_maps_url,
+      siteSettings.google_maps_embed_url,
+      siteSettings.facebook_url,
+      siteSettings.x_url,
+      siteSettings.instagram_url,
+    ],
+  );
+  const [factoryForm, setFactoryForm] = useState(persistedFactory);
+  const lastPersistedFactoryRef = useRef<ReturnType<typeof buildInitialFactoryForm> | null>(null);
   const [isSavingFactory, setIsSavingFactory] = useState(false);
   const [factoryError, setFactoryError] = useState<string | null>(null);
 
@@ -204,17 +238,73 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
-    setMediaUrls(buildInitialMediaDrafts(siteMedia));
-    setPreviewFailedSlots({});
-  }, [siteMedia]);
+    const prevPersisted = lastPersistedMediaRef.current;
+    if (!prevPersisted) {
+      lastPersistedMediaRef.current = persistedMediaBySlot;
+      return;
+    }
+
+    setMediaUrls((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const spec of MEDIA_SLOT_SPECS) {
+        const key = spec.slot_key;
+        const serverValue = persistedMediaBySlot[key];
+        const prevServerValue = prevPersisted[key];
+        const isClean = current[key] === prevServerValue;
+        if (isClean && serverValue !== prevServerValue && next[key] !== serverValue) {
+          next[key] = serverValue;
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+
+    setPreviewFailedSlots((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const spec of MEDIA_SLOT_SPECS) {
+        const key = spec.slot_key;
+        if (persistedMediaBySlot[key] !== prevPersisted[key] && next[key]) {
+          next[key] = false;
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+
+    lastPersistedMediaRef.current = persistedMediaBySlot;
+  }, [persistedMediaBySlot]);
 
   useEffect(() => {
     setCatalogPdfUrl(siteSettings.catalog_pdf_url?.trim() || DEFAULT_CATALOG_PDF_URL);
   }, [siteSettings.catalog_pdf_url]);
 
   useEffect(() => {
-    setFactoryForm(buildInitialFactoryForm(siteSettings));
-  }, [siteSettings]);
+    const prevPersisted = lastPersistedFactoryRef.current;
+    if (!prevPersisted) {
+      lastPersistedFactoryRef.current = persistedFactory;
+      return;
+    }
+
+    setFactoryForm((current) => {
+      let changed = false;
+      const next = { ...current };
+      const keys = Object.keys(persistedFactory) as Array<keyof typeof persistedFactory>;
+      for (const key of keys) {
+        const serverVal = persistedFactory[key];
+        const prevServerVal = prevPersisted[key];
+        const isClean = current[key] === prevServerVal;
+        if (isClean && serverVal !== prevServerVal && next[key] !== serverVal) {
+          next[key] = serverVal;
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+
+    lastPersistedFactoryRef.current = persistedFactory;
+  }, [persistedFactory]);
 
   const mediaRowsByKey = useMemo(
     () => new Map(siteMedia.map((row) => [row.slot_key, row])),
@@ -270,7 +360,7 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
         'success',
         isRtl
           ? 'تم رفع الصورة بنجاح. اضغط حفظ لتثبيت التحديث بالموقع.'
-          : 'Image uploaded. Click Save Slot to publish.',
+          : 'Image uploaded. Click Save to publish.',
       );
     } finally {
       setUploadingSlot(null);
@@ -312,6 +402,16 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
         onNotify('error', msg);
         return;
       }
+      lastPersistedMediaRef.current = {
+        ...(lastPersistedMediaRef.current ?? persistedMediaBySlot),
+        [spec.slot_key]: candidateUrl,
+      };
+      setMediaUrls((prev) =>
+        prev[spec.slot_key] === candidateUrl ? prev : { ...prev, [spec.slot_key]: candidateUrl },
+      );
+      setPreviewFailedSlots((prev) =>
+        prev[spec.slot_key] ? { ...prev, [spec.slot_key]: false } : prev,
+      );
       await onRefreshAll({ silent: true });
       onNotify(
         'success',
@@ -452,6 +552,18 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
       return;
     }
 
+    if (
+      normalizeWhatsAppPhone(trimmed.phone).length < 8 ||
+      normalizeWhatsAppPhone(trimmed.whatsapp).length < 8
+    ) {
+      setFactoryError(
+        isRtl
+          ? 'يرجى إدخال رقم هاتف ورقم واتساب صحيحين (8 أرقام على الأقل).'
+          : 'Please enter valid Phone and WhatsApp numbers (at least 8 digits).',
+      );
+      return;
+    }
+
     if (!isSafeWebsiteHostOrUrl(trimmed.website)) {
       setFactoryError(
         isRtl
@@ -490,6 +602,8 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
         onNotify('error', msg);
         return;
       }
+      lastPersistedFactoryRef.current = trimmed;
+      setFactoryForm(trimmed);
       await onRefreshAll({ silent: true });
       onNotify(
         'success',

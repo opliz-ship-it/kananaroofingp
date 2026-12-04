@@ -20,6 +20,7 @@ import project16 from '../assets/project16.jpg';
 import project17 from '../assets/project17.jpg';
 import {
   isValidHttpUrl,
+  isValidRootRelativePath,
   type FaqItemRow,
   type ProductOptionItem,
   type ProjectRow,
@@ -68,7 +69,7 @@ export function resolveAssetUrl(urlOrAssetKey: string, fallback = ''): string {
   if (BUNDLED_ASSET_URLS.has(trimmed)) {
     return trimmed;
   }
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !/[\r\n\0]/.test(trimmed)) {
+  if (isValidRootRelativePath(trimmed)) {
     return trimmed;
   }
   if (isValidHttpUrl(trimmed)) {

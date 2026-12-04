@@ -66,6 +66,8 @@ describe('URL & hex sanitizers', () => {
     expect(isValidAssetUrl('data:text/html,<script>')).toBe(false);
     expect(isValidAssetUrl('javascript:alert(1)')).toBe(false);
     expect(isValidAssetUrl('//evil.example.com/payload.js')).toBe(false);
+    expect(isValidAssetUrl('/\\evil.com/catalog.pdf')).toBe(false);
+    expect(isValidAssetUrl('/path with space/catalog.pdf')).toBe(false);
     expect(isValidAssetUrl(undefined)).toBe(false);
   });
 
@@ -213,6 +215,29 @@ describe('network helpers guards & request shapes', () => {
     expect(url).toBe('https://kanana-test.supabase.co/rest/v1/rpc/set_featured_project');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ target_id: 'proj-uuid-1' });
+  });
+
+  it('upsertSiteMedia rejects unsafe backslash or protocol-relative asset URLs before calling fetch', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const mod = await import('../src/lib/supabase');
+    const backslashRes = await mod.upsertSiteMedia('jwt-token', {
+      slot_key: 'hero_bg',
+      label_ar: 'Hero',
+      label_en: 'Hero',
+      media_url: '/\\evil.com/x.png',
+    });
+    expect(backslashRes.ok).toBe(false);
+
+    const protocolRelRes = await mod.upsertSiteMedia('jwt-token', {
+      slot_key: 'hero_bg',
+      label_ar: 'Hero',
+      label_en: 'Hero',
+      media_url: '//evil.com/x.png',
+    });
+    expect(protocolRelRes.ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('signInKananaAdmin normalizes username and enforces admin_users membership', async () => {
