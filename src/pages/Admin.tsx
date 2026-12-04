@@ -6,33 +6,31 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  FileText,
-  FolderKanban,
-  Inbox,
   KeyRound,
   Loader2,
   Lock,
-  Palette,
   RefreshCw,
-  Settings,
   X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteData, type SiteLang } from '../context/SiteDataContext';
 import {
   ADMIN_SESSION_STORAGE_KEY,
-  fetchAdminSiteBundle,
   refreshKananaSession,
   updateAdminPassword,
   verifyKananaAdminMembership,
   type AdminSessionData,
   type AdminSiteBundle,
+  fetchAdminSiteBundle,
 } from '../lib/supabase';
 import AdminAuthGate from '../components/admin/AdminAuthGate';
 import AdminSidebar, { type AdminTabId } from '../components/admin/AdminSidebar';
 import AdminTopBar from '../components/admin/AdminTopBar';
 import AdminLeadsCrm from '../components/admin/AdminLeadsCrm';
 import AdminProjectsManager from '../components/admin/AdminProjectsManager';
+import AdminSpecsAndColors from '../components/admin/AdminSpecsAndColors';
+import AdminContentAndFaq from '../components/admin/AdminContentAndFaq';
+import AdminMediaAndSettings from '../components/admin/AdminMediaAndSettings';
 import { computeSettingsReadinessAlerts } from '../components/admin/adminReadiness';
 
 interface ToastBannerState {
@@ -171,52 +169,6 @@ function mapUpdatePasswordError(rawError: string | undefined, language: SiteLang
     ? 'تعذر تحديث كلمة المرور. يرجى المحاولة مرة أخرى.'
     : 'Unable to update password. Please try again.';
 }
-
-interface TabPlaceholderSpec {
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-  titleAr: string;
-  titleEn: string;
-  descAr: string;
-  descEn: string;
-}
-
-const TAB_PLACEHOLDERS: Record<AdminTabId, TabPlaceholderSpec> = {
-  leads: {
-    icon: Inbox,
-    titleAr: 'وحدة إدارة الطلبات والعملاء (CRM)',
-    titleEn: 'Leads & Quote Inquiries Workspace',
-    descAr: 'جاهزة لعرض طلبات عروض الأسعار ورسائل التواصل وتحديث حالاتها وملاحظات المتابعة.',
-    descEn: 'Ready to inspect incoming quote requests, update statuses, export CSV, and reply via WhatsApp.',
-  },
-  projects: {
-    icon: FolderKanban,
-    titleAr: 'وحدة إدارة معرض المشاريع',
-    titleEn: 'Projects & Gallery Workspace',
-    descAr: 'جاهزة لإضافة المشاريع وتعديلها ورفع الصور وتحديد المشروع الرئيسي للموقع.',
-    descEn: 'Ready to manage showcased installations, media uploads, sort order, and flagship status.',
-  },
-  specs: {
-    icon: Palette,
-    titleAr: 'وحدة الألوان والمنتجات والمواصفات',
-    titleEn: 'Products, Colors & Technical Specs Workspace',
-    descAr: 'جاهزة لإدارة ألوان ألواح ASA، خطوط المنتجات، السماكات، وبطاقات المواصفات الهندسية.',
-    descEn: 'Ready to configure ASA color swatches, product lines, thicknesses, and 10 technical spec cards.',
-  },
-  content: {
-    icon: FileText,
-    titleAr: 'وحدة المحتوى والأسئلة الشائعة',
-    titleEn: 'Site Content & FAQ Workspace',
-    descAr: 'جاهزة لتحرير نصوص الواجهة الرئيسية، الخدمات، نبذة المصنع، والأسئلة الشائعة.',
-    descEn: 'Ready to edit hero copy, services cards, about story/mission/vision, and bilingual FAQs.',
-  },
-  settings: {
-    icon: Settings,
-    titleAr: 'وحدة إعدادات المصنع والوسائط والـ PDF',
-    titleEn: 'Factory Settings, Media & Catalog PDF Workspace',
-    descAr: 'جاهزة لإدارة شعار المصنع وصورة الخلفية وملف الكتالوج وبيانات التواصل وكلمة المرور.',
-    descEn: 'Ready to manage brand media slots, catalog PDF, contact channels, socials, and admin password.',
-  },
-};
 
 const Admin: React.FC = () => {
   const { language, setLanguage } = useLanguage();
@@ -643,9 +595,6 @@ const Admin: React.FC = () => {
   const projectsCount = adminBundle?.projects.length ?? 0;
   const colorsCount = adminBundle?.roof_colors.length ?? 0;
 
-  const placeholder = TAB_PLACEHOLDERS[activeTab];
-  const PlaceholderIcon = placeholder.icon;
-
   return (
     <div dir={isRtl ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F6F7F9] text-[#1E232A] flex">
       <Helmet>
@@ -743,7 +692,7 @@ const Admin: React.FC = () => {
           <section
             data-testid={`admin-panel-${activeTab}`}
             className={
-              adminBundle && (activeTab === 'leads' || activeTab === 'projects')
+              adminBundle
                 ? 'space-y-5'
                 : 'bg-white border border-[#E5E7EB] rounded-2xl p-6 sm:p-8 shadow-2xs'
             }
@@ -775,50 +724,46 @@ const Admin: React.FC = () => {
                 onRefreshAll={handleRefreshAll}
                 onNotify={showToast}
               />
+            ) : adminBundle && activeTab === 'specs' ? (
+              <AdminSpecsAndColors
+                language={language}
+                accessToken={session.accessToken}
+                roofColors={adminBundle.roof_colors}
+                roofSpecs={adminBundle.roof_specs}
+                siteSettings={adminBundle.site_settings}
+                onRefreshAll={handleRefreshAll}
+                onNotify={showToast}
+              />
+            ) : adminBundle && activeTab === 'content' ? (
+              <AdminContentAndFaq
+                language={language}
+                accessToken={session.accessToken}
+                faqItems={adminBundle.faq_items}
+                siteSettings={adminBundle.site_settings}
+                onRefreshAll={handleRefreshAll}
+                onNotify={showToast}
+              />
+            ) : adminBundle && activeTab === 'settings' ? (
+              <AdminMediaAndSettings
+                language={language}
+                accessToken={session.accessToken}
+                siteMedia={adminBundle.site_media}
+                siteSettings={adminBundle.site_settings}
+                onRefreshAll={handleRefreshAll}
+                onNotify={showToast}
+              />
             ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div className="flex items-start gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-terracotta-50 border border-terracotta-200 text-terracotta-600 flex items-center justify-center shrink-0">
-                    <PlaceholderIcon size={24} />
-                  </div>
-                  <div className="space-y-1">
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#1E232A]">
-                      {isRtl ? placeholder.titleAr : placeholder.titleEn}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-gray-600 max-w-2xl">
-                      {isRtl ? placeholder.descAr : placeholder.descEn}
-                    </p>
-                  </div>
-                </div>
-
-                {adminBundle && (
-                  <div className="grid grid-cols-3 gap-3 shrink-0">
-                    <div className="px-3.5 py-2.5 rounded-xl bg-[#F6F7F9] border border-gray-200 text-center">
-                      <div className="text-lg font-extrabold text-[#1E232A] tabular-nums">
-                        {adminBundle.quote_inquiries.length}
-                      </div>
-                      <div className="text-[11px] font-medium text-gray-500">
-                        {isRtl ? 'الطلبات' : 'Leads'}
-                      </div>
-                    </div>
-                    <div className="px-3.5 py-2.5 rounded-xl bg-[#F6F7F9] border border-gray-200 text-center">
-                      <div className="text-lg font-extrabold text-[#1E232A] tabular-nums">
-                        {adminBundle.projects.length}
-                      </div>
-                      <div className="text-[11px] font-medium text-gray-500">
-                        {isRtl ? 'المشاريع' : 'Projects'}
-                      </div>
-                    </div>
-                    <div className="px-3.5 py-2.5 rounded-xl bg-[#F6F7F9] border border-gray-200 text-center">
-                      <div className="text-lg font-extrabold text-[#1E232A] tabular-nums">
-                        {adminBundle.roof_colors.length}
-                      </div>
-                      <div className="text-[11px] font-medium text-gray-500">
-                        {isRtl ? 'الألوان' : 'Colors'}
-                      </div>
-                    </div>
-                  </div>
-                )}
+              <div className="py-10 text-center space-y-2">
+                <p className="text-sm font-bold text-[#1E232A]">
+                  {isRtl
+                    ? 'تعذر تحميل بيانات لوحة الإدارة حالياً.'
+                    : 'Admin workspace data is currently unavailable.'}
+                </p>
+                <p className="text-xs text-gray-500">
+                  {isRtl
+                    ? 'استخدم زر إعادة المحاولة بالأعلى لإعادة المزامنة.'
+                    : 'Use the Retry button above to reload the workspace.'}
+                </p>
               </div>
             )}
           </section>
