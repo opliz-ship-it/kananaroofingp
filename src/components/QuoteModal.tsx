@@ -27,6 +27,9 @@ export interface QuotePrefillInput {
     product?: string;
     thickness?: string;
     color?: string;
+    quantity?: string;
+    dimensions?: string;
+    notes?: string;
 }
 
 export interface QuoteSubmissionOptions {
@@ -160,14 +163,14 @@ export function buildInitialQuoteFormState(
             projectType: labels.projectTypes[0] ?? '',
             governorate: labels.governorates[0] ?? '',
             product: resolveProductOption(prefill?.product, labels.products, labels.products[0] ?? ''),
-            quantity: '',
-            dimensions: '',
+            quantity: prefill?.quantity?.trim() ?? '',
+            dimensions: prefill?.dimensions?.trim() ?? '',
             thickness:
                 findMatchedOption(prefill?.thickness, labels.thicknesses) ??
                 labels.thicknesses[defaultThicknessIdx] ??
                 '',
             color: findMatchedOption(prefill?.color, labels.colors) ?? labels.colors[0] ?? '',
-            notes: '',
+            notes: prefill?.notes?.trim() ?? '',
         };
     }
 
@@ -205,12 +208,15 @@ export function buildInitialQuoteFormState(
         product: prefill?.product
             ? resolveProductOption(prefill.product, labels.products, translatedProduct)
             : translatedProduct,
+        quantity: prefill?.quantity !== undefined ? prefill.quantity.trim() : prevData.quantity,
+        dimensions: prefill?.dimensions !== undefined ? prefill.dimensions.trim() : prevData.dimensions,
         thickness: prefill?.thickness
             ? findMatchedOption(prefill.thickness, labels.thicknesses) ?? translatedThickness
             : translatedThickness,
         color: prefill?.color
             ? findMatchedOption(prefill.color, labels.colors) ?? translatedColor
             : translatedColor,
+        notes: prefill?.notes !== undefined ? prefill.notes.trim() : prevData.notes,
     };
 }
 
@@ -537,8 +543,8 @@ const QuoteModal: React.FC = () => {
                             {submittedInfo.targetUrl && (
                                 <a
                                     href={submittedInfo.targetUrl}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                    target={submittedInfo.channel === 'whatsapp' ? '_blank' : undefined}
+                                    rel={submittedInfo.channel === 'whatsapp' ? 'noreferrer' : undefined}
                                     className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold rounded-lg transition-colors"
                                 >
                                     {submittedInfo.channel === 'whatsapp' ? (

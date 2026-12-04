@@ -1,23 +1,23 @@
 import heroBg from '../assets/hero-bg.jpg';
 import logo from '../assets/logo.png';
 import logoJpg from '../assets/logo.jpg';
-import project1 from '../assets/project1.jpg';
-import project2 from '../assets/project2.jpg';
-import project3 from '../assets/project3.jpg';
-import project4 from '../assets/project4.jpg';
-import project5 from '../assets/project5.jpg';
-import project6 from '../assets/project6.jpg';
-import project7 from '../assets/project7.jpg';
-import project8 from '../assets/project8.jpg';
-import project9 from '../assets/project9.jpg';
-import project10 from '../assets/project10.jpg';
-import project11 from '../assets/project11.jpg';
-import project12 from '../assets/project12.jpg';
-import project13 from '../assets/project13.jpg';
-import project14 from '../assets/project14.jpg';
-import project15 from '../assets/project15.jpg';
-import project16 from '../assets/project16.jpg';
-import project17 from '../assets/project17.jpg';
+import project1 from '../assets/project1.webp';
+import project2 from '../assets/project2.webp';
+import project3 from '../assets/project3.webp';
+import project4 from '../assets/project4.webp';
+import project5 from '../assets/project5.webp';
+import project6 from '../assets/project6.webp';
+import project7 from '../assets/project7.webp';
+import project8 from '../assets/project8.webp';
+import project9 from '../assets/project9.webp';
+import project10 from '../assets/project10.webp';
+import project11 from '../assets/project11.webp';
+import project12 from '../assets/project12.webp';
+import project13 from '../assets/project13.webp';
+import project14 from '../assets/project14.webp';
+import project15 from '../assets/project15.webp';
+import project16 from '../assets/project16.webp';
+import project17 from '../assets/project17.webp';
 import {
   isValidHttpUrl,
   isValidRootRelativePath,
@@ -351,8 +351,8 @@ export const staticProjects: ProjectRow[] = [
     category: 'farms',
     title_ar: 'ألواح كنانة رووف الخضراء العازلة لمزارع الدواجن والجمالونات',
     title_en: 'Green Insulated UPVC Sheets for Poultry & Industrial Hangars',
-    tag_ar: 'عزل حراري 28.5% ومقاومة تامة لغاز الأمونيا',
-    tag_en: '28.5% Thermal Reduction & 100% Ammonia Immune',
+    tag_ar: 'عزل حراري 60% ومقاومة تامة لغاز الأمونيا',
+    tag_en: '60% Thermal Reduction & 100% Ammonia Immune',
     location_ar: 'خطوط إنتاج المصنع - السادات',
     location_en: 'Manufacturing Lines, Sadat City',
     description_ar:

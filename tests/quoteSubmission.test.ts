@@ -1,6 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import React from 'react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { content } from '../src/data/content';
-import {
+import { LanguageProvider } from '../src/context/LanguageContext';
+import { SiteDataProvider } from '../src/context/SiteDataContext';
+import { QuoteProvider, useQuote } from '../src/context/QuoteContext';
+import * as supabaseModule from '../src/lib/supabase';
+import QuoteModal, {
   buildInitialQuoteFormState,
   executeQuoteSubmission,
   type QuoteChannel,
@@ -102,12 +108,38 @@ describe('buildInitialQuoteFormState', () => {
     const current = buildInitialQuoteFormState(content.en.quote);
     const updated = buildInitialQuoteFormState(
       content.en.quote,
-      { color: 'Navy Blue', thickness: '3.0 mm' },
+      {
+        color: 'Navy Blue',
+        thickness: '3.0 mm',
+        quantity: '20 sheets (~210 m²)',
+        dimensions: '10.5m × 20m',
+        notes: 'Calculator estimate',
+      },
       { formData: current, labels: content.en.quote },
     );
 
     expect(updated.color).toBe('Navy Blue (كحلي)');
     expect(updated.thickness).toBe(content.en.quote.thicknesses[2]);
+    expect(updated.quantity).toBe('20 sheets (~210 m²)');
+    expect(updated.dimensions).toBe('10.5m × 20m');
+    expect(updated.notes).toBe('Calculator estimate');
+
+    const arInitial = buildInitialQuoteFormState(content.ar.quote, {
+      quantity: '16 لوح (~150 م²)',
+      dimensions: 'طول 10 م',
+      notes: 'تقدير الحاسبة',
+    });
+    expect(arInitial.quantity).toBe('16 لوح (~150 م²)');
+    expect(arInitial.dimensions).toBe('طول 10 م');
+    expect(arInitial.notes).toBe('تقدير الحاسبة');
+
+    const switchedToEn = buildInitialQuoteFormState(content.en.quote, undefined, {
+      formData: arInitial,
+      labels: content.ar.quote,
+    });
+    expect(switchedToEn.quantity).toBe('16 لوح (~150 م²)');
+    expect(switchedToEn.dimensions).toBe('طول 10 م');
+    expect(switchedToEn.notes).toBe('تقدير الحاسبة');
   });
 });
 
@@ -158,6 +190,14 @@ describe('executeQuoteSubmission', () => {
     });
 
     expect(pendingSubmit).toHaveBeenCalledTimes(1);
+    expect(pendingSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'quote_modal',
+        name: 'Mohamed Ali',
+        phone: '01222522624',
+        quantity: '600 m2',
+      }),
+    );
     expect(openMock).toHaveBeenCalledTimes(1);
 
     resolveSubmit({ ok: true });
@@ -319,6 +359,14 @@ describe('executeContactSubmission', () => {
     });
 
     expect(pendingSubmit).toHaveBeenCalledTimes(1);
+    expect(pendingSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'contact_form',
+        name: 'Tarek',
+        phone: '01099887766',
+        notes: 'Need pricing for 300 sqm warehouse',
+      }),
+    );
     expect(blockedOpen).toHaveBeenCalledTimes(1);
 
     resolveSubmit({ ok: false });
@@ -329,5 +377,82 @@ describe('executeContactSubmission', () => {
     expect(res.openedChannel).toBe('whatsapp');
     expect(res.popupBlocked).toBe(true);
     expect(res.targetUrl).toMatch(/^https:\/\/wa\.me\/201222522624\?text=/);
+  });
+});
+
+function QuoteModalLauncher() {
+  const { openQuoteModal } = useQuote();
+  return React.createElement(
+    'button',
+    { type: 'button', onClick: () => openQuoteModal({ quantity: '200 m²' }) },
+    'Launch Quote',
+  );
+}
+
+describe('QuoteModal UI fallback link attributes', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('omits target="_blank" and rel on mailto fallback link while keeping them on WhatsApp', async () => {
+    window.localStorage.setItem('lang', 'en');
+    vi.spyOn(supabaseModule, 'fetchPublicSiteBundle').mockResolvedValue(null);
+    vi.spyOn(supabaseModule, 'submitQuoteInquiry').mockResolvedValue({ ok: true });
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const originalLocation = window.location;
+    vi.stubGlobal('location', { ...originalLocation, href: '' });
+
+    render(
+      React.createElement(
+        LanguageProvider,
+        null,
+        React.createElement(
+          SiteDataProvider,
+          null,
+          React.createElement(
+            QuoteProvider,
+            null,
+            React.createElement(QuoteModalLauncher),
+            React.createElement(QuoteModal),
+          ),
+        ),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Launch Quote' }));
+    const dialog = screen.getByRole('dialog');
+
+    fireEvent.change(dialog.querySelector('input[name="name"]') as HTMLInputElement, {
+      target: { value: 'Youssef' },
+    });
+    fireEvent.change(dialog.querySelector('input[name="phone"]') as HTMLInputElement, {
+      target: { value: '01222522624' },
+    });
+
+    // Email channel fallback omits target="_blank" and rel
+    fireEvent.click(screen.getByRole('button', { name: /send via email/i }));
+    const emailAnchor = await screen.findByRole('link', { name: /open email app/i });
+    expect(emailAnchor.getAttribute('href')).toMatch(/^mailto:/);
+    expect(emailAnchor.hasAttribute('target')).toBe(false);
+    expect(emailAnchor.hasAttribute('rel')).toBe(false);
+
+    // Close and re-open for WhatsApp channel fallback
+    fireEvent.click(screen.getAllByRole('button', { name: /close/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Launch Quote' }));
+    const dialog2 = screen.getByRole('dialog');
+    fireEvent.change(dialog2.querySelector('input[name="name"]') as HTMLInputElement, {
+      target: { value: 'Youssef' },
+    });
+    fireEvent.change(dialog2.querySelector('input[name="phone"]') as HTMLInputElement, {
+      target: { value: '01222522624' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /send via whatsapp/i }));
+
+    const waAnchor = await screen.findByRole('link', { name: /open whatsapp now/i });
+    expect(waAnchor.getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
+    expect(waAnchor.getAttribute('target')).toBe('_blank');
+    expect(waAnchor.getAttribute('rel')).toBe('noreferrer');
   });
 });

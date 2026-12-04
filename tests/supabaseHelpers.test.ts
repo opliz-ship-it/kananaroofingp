@@ -297,4 +297,175 @@ describe('network helpers guards & request shapes', () => {
     expect(typeof setFeaturedProject).toBe('function');
     expect(typeof signInKananaAdmin).toBe('function');
   });
+
+  it('sanitizeStorageSegment strips leading/trailing dots and prevents . or .. segments', async () => {
+    const mod = await import('../src/lib/supabase');
+    expect(mod.sanitizeStorageSegment('.', 'file')).toBe('file');
+    expect(mod.sanitizeStorageSegment('..', 'file')).toBe('file');
+    expect(mod.sanitizeStorageSegment('...my-photo..', 'file')).toBe('my-photo');
+    expect(mod.sanitizeStorageSegment('..hidden..', 'uploads')).toBe('hidden');
+  });
+
+  it('signInKananaAdmin returns network_error when admin_users membership returns 5xx or throws', async () => {
+    const serverErrorFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: 'access-500',
+            refresh_token: 'refresh-500',
+            expires_in: 3600,
+            user: { id: 'user-1', email: 'kananaroof@gmail.com' },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Internal Error' }), { status: 500 }));
+    vi.stubGlobal('fetch', serverErrorFetch);
+
+    const mod = await import('../src/lib/supabase');
+    const res500 = await mod.signInKananaAdmin('kananaroof', 'secret-pass');
+    expect(res500.session).toBeNull();
+    expect(res500.errorCode).toBe('network_error');
+
+    const networkThrowFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: 'access-net',
+            refresh_token: 'refresh-net',
+            expires_in: 3600,
+            user: { id: 'user-1', email: 'kananaroof@gmail.com' },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockRejectedValueOnce(new Error('ECONNRESET'));
+    vi.stubGlobal('fetch', networkThrowFetch);
+
+    const resThrow = await mod.signInKananaAdmin('kananaroof', 'secret-pass');
+    expect(resThrow.session).toBeNull();
+    expect(resThrow.errorCode).toBe('network_error');
+  });
+
+  it('fetchPublicSiteBundle and fetchAdminSiteBundle assemble bundles and return null on failure', async () => {
+    const mod = await import('../src/lib/supabase');
+
+    const publicOkFetch = vi.fn((url: string) => {
+      if (url.includes('/projects?')) return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      if (url.includes('/roof_colors?')) return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      if (url.includes('/roof_specs?')) return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      if (url.includes('/faq_items?')) return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      if (url.includes('/site_media?')) return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify([{ setting_key: 'phone', setting_value: '+201222522624' }]), {
+          status: 200,
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', publicOkFetch);
+
+    const pubBundle = await mod.fetchPublicSiteBundle();
+    expect(pubBundle).not.toBeNull();
+    expect(pubBundle?.site_settings.phone).toBe('+201222522624');
+
+    const partialFailFetch = vi.fn((url: string) => {
+      if (url.includes('/site_settings?')) return Promise.resolve(new Response(null, { status: 500 }));
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', partialFailFetch);
+    expect(await mod.fetchPublicSiteBundle()).toBeNull();
+
+    expect(await mod.fetchAdminSiteBundle('')).toBeNull();
+    const adminOkFetch = vi.fn((url: string) => {
+      if (url.includes('/site_settings?')) {
+        return Promise.resolve(
+          new Response(JSON.stringify([{ setting_key: 'email', setting_value: 'kananaroof@gmail.com' }]), {
+            status: 200,
+          }),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', adminOkFetch);
+    const adminBundle = await mod.fetchAdminSiteBundle('jwt-token');
+    expect(adminBundle).not.toBeNull();
+    expect(adminBundle?.quote_inquiries).toEqual([]);
+    expect(adminBundle?.site_settings.email).toBe('kananaroof@gmail.com');
+  });
+
+  it('covers refreshKananaSession, requestAdminPasswordReset, updateAdminPassword, and upsertProject URL guard', async () => {
+    const mod = await import('../src/lib/supabase');
+
+    // upsertProject rejects unsafe URLs before hitting fetch
+    const noFetch = vi.fn();
+    vi.stubGlobal('fetch', noFetch);
+    const badProj = await mod.upsertProject('jwt-token', {
+      slug: 'bad-url',
+      category: 'hangars',
+      title_ar: 'مشروع',
+      title_en: 'Bad Project',
+      image_url: 'javascript:alert(1)',
+    });
+    expect(badProj.ok).toBe(false);
+    expect(noFetch).not.toHaveBeenCalled();
+
+    // refreshKananaSession succeeds when token refreshes and admin_users confirms membership
+    const refreshOkFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: 'new-access',
+            refresh_token: 'new-refresh',
+            expires_in: 3600,
+            user: { id: 'admin-1', email: 'kananaroof@gmail.com' },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ id: 'admin-1' }]), { status: 200 }));
+    vi.stubGlobal('fetch', refreshOkFetch);
+    const refreshed = await mod.refreshKananaSession('old-refresh');
+    expect(refreshed?.accessToken).toBe('new-access');
+
+    // refreshKananaSession returns null if admin_users is empty
+    const refreshDeniedFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            access_token: 'non-admin-access',
+            refresh_token: 'new-refresh',
+            expires_in: 3600,
+            user: { id: 'u2', email: 'user@example.com' },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal('fetch', refreshDeniedFetch);
+    expect(await mod.refreshKananaSession('old-refresh')).toBeNull();
+
+    // requestAdminPasswordReset validates email and calls /auth/v1/recover
+    const badReset = await mod.requestAdminPasswordReset('   ', 'https://kananaroof.com/ar/admin');
+    expect(badReset.ok).toBe(false);
+
+    const resetFetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+    vi.stubGlobal('fetch', resetFetch);
+    const okReset = await mod.requestAdminPasswordReset('kananaroof', 'https://kananaroof.com/ar/admin');
+    expect(okReset.ok).toBe(true);
+    expect((resetFetch.mock.calls[0] as [string])[0]).toContain('/auth/v1/recover?redirect_to=');
+
+    // updateAdminPassword validates length and calls PUT /auth/v1/user
+    const shortPass = await mod.updateAdminPassword('jwt-token', '12345');
+    expect(shortPass.ok).toBe(false);
+
+    const updatePassFetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }));
+    vi.stubGlobal('fetch', updatePassFetch);
+    const okPass = await mod.updateAdminPassword('jwt-token', 'StrongPass123!');
+    expect(okPass.ok).toBe(true);
+    expect((updatePassFetch.mock.calls[0] as [string, RequestInit])[1].method).toBe('PUT');
+  });
 });

@@ -1,7 +1,7 @@
 -- Kanana Roof Initial Seed Data (idempotent, zero secrets)
 -- Derived verbatim from src/data/content.ts and src/pages/Home.tsx
 
--- 1. Projects (17 baseline projects; static-10 featured; static-15 fixed to 28.5%)
+-- 1. Projects (17 baseline projects; static-10 featured; static-15 thermal reduction at 60%)
 INSERT INTO public.projects (
   slug,
   category,
@@ -248,8 +248,8 @@ VALUES
     'farms',
     'ألواح كنانة رووف الخضراء العازلة لمزارع الدواجن والجمالونات',
     'Green Insulated UPVC Sheets for Poultry & Industrial Hangars',
-    'عزل حراري 28.5% ومقاومة تامة لغاز الأمونيا',
-    '28.5% Thermal Reduction & 100% Ammonia Immune',
+    'عزل حراري 60% ومقاومة تامة لغاز الأمونيا',
+    '60% Thermal Reduction & 100% Ammonia Immune',
     'خطوط إنتاج المصنع - السادات',
     'Manufacturing Lines, Sadat City',
     'ألواح UPVC خضراء مميزة ومخصصة لبيئات الإنتاج الحيواني ومزارع الدواجن والهناجر لمقاومة غازات التخمر والرطوبة المرتفعة.',
@@ -461,7 +461,7 @@ WITH seed_faqs (question_ar, question_en, answer_ar, answer_en, is_active, sort_
     (
       'هل يتم التوريد والشحن إلى جميع محافظات مصر؟',
       'Do you supply and deliver to all Egyptian governorates?',
-      'نعم، يتم التوريد والشحن المباشر من مصنعنا في مدينة السادات (المنطقة الصناعية الخامسة، قطعة 115) إلى كافة محافظات الجمهورية (القاهرة، الجيزة، الإسكندرية، الدلتا، القناة، والصعيد) بأسطول نقل آمن وبأسرع وقت.',
+      'نعم، يتم التوريد والشحن المباشر من مصنعنا في مدينة السادات (المنطقة الصناعية الخامسة) إلى كافة محافظات الجمهورية (القاهرة، الجيزة، الإسكندرية، الدلتا، القناة، والصعيد) بأسطول نقل آمن وبأسرع وقت.',
       'Yes, we dispatch directly from our factory in Sadat City (5th Industrial Zone) to all Egyptian governorates—including Cairo, Giza, Alexandria, Delta, Suez Canal, and Upper Egypt—with secure loading and fast turnaround.',
       true,
       4
@@ -515,8 +515,8 @@ VALUES
   ('display_phone', '01222522624'),
   ('whatsapp', '+201222522624'),
   ('email', 'kananaroof@gmail.com'),
-  ('address_ar', 'مصر، محافظة المنوفية، مدينة السادات، المنطقة الصناعية الخامسة، قطعة 115'),
-  ('address_en', 'Egypt, Menoufia, Sadat City, 5th Industrial Zone, Plot 115'),
+  ('address_ar', 'مصر، محافظة المنوفية، مدينة السادات، المنطقة الصناعية الخامسة'),
+  ('address_en', 'Egypt, Menoufia, Sadat City, 5th Industrial Zone'),
   ('working_hours_ar', 'السبت - الخميس: 8:00 ص - 5:00 م (الجمعة عطلة أسبوعية)'),
   ('working_hours_en', 'Saturday - Thursday: 8:00 AM - 5:00 PM (Friday Closed)'),
   ('website', 'www.kananaroof.com'),

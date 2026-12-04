@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -66,8 +67,8 @@ export interface SiteDataContextValue {
 }
 
 const DEFAULT_FACTORY_ADDRESS: Record<SiteLang, string> = {
-  en: 'Egypt, Menoufia, Sadat City, 5th Industrial Zone, Plot 115',
-  ar: 'مصر، محافظة المنوفية، مدينة السادات، المنطقة الصناعية الخامسة، قطعة 115',
+  en: 'Egypt, Menoufia, Sadat City, 5th Industrial Zone',
+  ar: 'مصر، محافظة المنوفية، مدينة السادات، المنطقة الصناعية الخامسة',
 };
 
 const DEFAULT_SOCIAL = {
@@ -527,37 +528,36 @@ const SiteDataContext = createContext<SiteDataContextValue | undefined>(undefine
 export const SiteDataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [rawBundle, setRawBundle] = useState<PublicSiteBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const mountedRef = useRef(true);
+  const reqIdRef = useRef(0);
 
   const refreshSiteData = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     try {
       const bundle = await fetchPublicSiteBundle();
+      if (!mountedRef.current || reqIdRef.current !== reqId) {
+        return;
+      }
       if (bundle) {
         setRawBundle(bundle);
       }
+    } catch {
+      // Keep existing static/hydrated data cleanly on unexpected transport failures.
     } finally {
-      setLoading(false);
+      if (mountedRef.current && reqIdRef.current === reqId) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetchPublicSiteBundle()
-      .then((bundle) => {
-        if (active && bundle) {
-          setRawBundle(bundle);
-        }
-      })
-      .finally(() => {
-        if (active) {
-          setLoading(false);
-        }
-      });
-
+    mountedRef.current = true;
+    void refreshSiteData();
     return () => {
-      active = false;
+      mountedRef.current = false;
     };
-  }, []);
+  }, [refreshSiteData]);
 
   const data = useMemo<Record<SiteLang, ResolvedSiteData>>(
     () => ({

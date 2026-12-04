@@ -46,7 +46,7 @@ export interface AdminSpecsAndColorsProps {
   roofColors: RoofColorRow[];
   roofSpecs: RoofSpecRow[];
   siteSettings: SiteSettingsMap;
-  onRefreshAll: (options?: { silent?: boolean }) => Promise<void>;
+  onRefreshAll: (options?: { silent?: boolean }) => Promise<void | boolean>;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -525,8 +525,9 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
       setIsColorDrawerOpen(false);
+      if (refreshed === false) return;
       onNotify(
         'success',
         colorDraft.id
@@ -562,7 +563,8 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         );
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         !color.is_active
@@ -594,7 +596,8 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
       setConfirmDeleteColorId(null);
       setConfirmDeleteColorInDrawer(false);
       setIsColorDrawerOpen(false);
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify('success', isRtl ? 'تم حذف اللون بنجاح.' : 'Roof color deleted.');
     } finally {
       setBusyColorId(null);
@@ -631,7 +634,8 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم تحديث عبارة السعر الابتدائي بنجاح.' : 'Hero starting price updated.',
@@ -702,7 +706,8 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify('success', isRtl ? 'تم حفظ قائمة المنتجات بنجاح.' : 'Quoteable products saved.');
     } finally {
       setIsSavingProducts(false);
@@ -773,7 +778,8 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم حفظ السماكات وقواعد المدادات بنجاح.' : 'Thicknesses & purlin rules saved.',
@@ -799,7 +805,8 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         );
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         !spec.is_active
@@ -858,8 +865,9 @@ const AdminSpecsAndColors: React.FC<AdminSpecsAndColorsProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
       setEditingSpec(null);
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم تحديث بطاقة المواصفة الفنية بنجاح.' : 'Technical spec card updated.',

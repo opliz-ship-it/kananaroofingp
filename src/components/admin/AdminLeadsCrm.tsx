@@ -22,6 +22,7 @@ import type { SiteLang } from '../../context/SiteDataContext';
 import {
   buildWhatsAppHref,
   deleteLeadInquiry,
+  normalizeWhatsAppPhone,
   updateLeadInquiry,
   type InquirySource,
   type InquiryStatusValue,
@@ -33,7 +34,7 @@ export interface AdminLeadsCrmProps {
   language: SiteLang;
   accessToken: string;
   leads: QuoteInquiryRow[];
-  onRefreshAll: (options?: { silent?: boolean }) => Promise<void>;
+  onRefreshAll: (options?: { silent?: boolean }) => Promise<void | boolean>;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -317,9 +318,10 @@ const AdminLeadsCrm: React.FC<AdminLeadsCrmProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
       setSelectedLeadId(null);
       setConfirmDeleteId(null);
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم حفظ حالة الطلب والملاحظات بنجاح.' : 'Lead inquiry saved successfully.',
@@ -348,9 +350,10 @@ const AdminLeadsCrm: React.FC<AdminLeadsCrmProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
       setSelectedLeadId(null);
       setConfirmDeleteId(null);
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم حذف الطلب نهائياً.' : 'Lead inquiry deleted permanently.',
@@ -393,17 +396,31 @@ const AdminLeadsCrm: React.FC<AdminLeadsCrmProps> = ({
     );
   };
 
-  const selectedWaHref = selectedLead
-    ? buildWhatsAppHref(
-        selectedLead.whatsapp || selectedLead.phone,
-        buildLeadReplyCopy(selectedLead, isRtl),
-      )
-    : '';
-  const selectedTelDigits = selectedLead
-    ? selectedLead.phone.replace(/[^+\d]/g, '')
-    : '';
+  const selectedWaPhone = (() => {
+    if (!selectedLead) return '';
+    const waCandidate = selectedLead.whatsapp?.trim() ?? '';
+    if (waCandidate && normalizeWhatsAppPhone(waCandidate).length >= 7) {
+      return waCandidate;
+    }
+    const phoneCandidate = selectedLead.phone.trim();
+    return normalizeWhatsAppPhone(phoneCandidate).length >= 7 ? phoneCandidate : '';
+  })();
+  const selectedWaHref =
+    selectedLead && selectedWaPhone
+      ? buildWhatsAppHref(selectedWaPhone, buildLeadReplyCopy(selectedLead, isRtl))
+      : '';
+
+  const selectedTelDigits = (() => {
+    if (!selectedLead) return '';
+    const trimmed = selectedLead.phone.trim();
+    const digitsOnly = trimmed.replace(/\D/g, '');
+    if (digitsOnly.length < 7) return '';
+    return `${trimmed.startsWith('+') ? '+' : ''}${digitsOnly}`;
+  })();
+
   const selectedEmail =
-    selectedLead?.email && /^[^\s<>]+@[^\s<>]+$/.test(selectedLead.email.trim())
+    selectedLead?.email &&
+    /^[^\s<>?&#/\\]+@[^\s<>?&#/\\]+\.[^\s<>?&#/\\]+$/.test(selectedLead.email.trim())
       ? selectedLead.email.trim()
       : '';
 
@@ -612,14 +629,14 @@ const AdminLeadsCrm: React.FC<AdminLeadsCrmProps> = ({
 
                   {/* Contact */}
                   <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E232A]" dir="ltr">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E232A]">
                       <Phone size={13} className="text-terracotta-600 shrink-0" />
-                      <span className="truncate tabular-nums">{lead.phone}</span>
+                      <span dir="ltr" className="truncate tabular-nums">{lead.phone}</span>
                     </div>
                     {lead.email && (
-                      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 truncate" dir="ltr">
+                      <div className="flex items-center gap-1.5 text-[11px] text-gray-500 truncate">
                         <Mail size={12} className="text-gray-400 shrink-0" />
-                        <span className="truncate">{lead.email}</span>
+                        <span dir="ltr" className="truncate">{lead.email}</span>
                       </div>
                     )}
                   </div>
@@ -812,7 +829,7 @@ const AdminLeadsCrm: React.FC<AdminLeadsCrmProps> = ({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs font-semibold text-gray-700 transition-colors"
                 >
                   <Mail size={14} className="text-terracotta-600" />
-                  <span>{selectedEmail}</span>
+                  <span dir="ltr">{selectedEmail}</span>
                 </a>
               )}
             </div>

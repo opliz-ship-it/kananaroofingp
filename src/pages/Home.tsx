@@ -6,6 +6,8 @@ import { useSiteData } from '../context/SiteDataContext';
 import { resolveAssetUrl } from '../data/staticProjects';
 import type { ProjectRow } from '../lib/supabase';
 import Link from '../components/Link';
+import RoofComparisonTable from '../components/RoofComparisonTable';
+import RoofCalculator from '../components/RoofCalculator';
 import { 
     CheckCircle, 
     ChevronRight, 
@@ -306,6 +308,12 @@ const Home = () => {
                 </div>
             </section>
 
+            {/* 2B. UPVC vs. Traditional Corrugated Steel Comparison Table */}
+            <RoofComparisonTable />
+
+            {/* 2C. Engineering Quantity & Thickness Calculator */}
+            <RoofCalculator />
+
             {/* 3. Services Section (Secondary as requested) */}
             <section id="services" className="py-20 bg-industrial-light">
                 <div className="container mx-auto px-4 max-w-6xl">
@@ -389,6 +397,8 @@ const Home = () => {
                                         <img 
                                             src={featuredImg} 
                                             alt={featuredTitle}
+                                            loading="lazy"
+                                            decoding="async"
                                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                                         />
                                     ) : (
@@ -475,6 +485,8 @@ const Home = () => {
                                             <img 
                                                 src={imgSrc} 
                                                 alt={title} 
+                                                loading="lazy"
+                                                decoding="async"
                                                 className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700" 
                                             />
                                         ) : (

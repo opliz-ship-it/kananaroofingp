@@ -1,9 +1,12 @@
 import React, { createContext, useContext, useState, ReactNode } from 'react';
 
-interface QuotePrefill {
+export interface QuotePrefill {
     product?: string;
     thickness?: string;
     color?: string;
+    quantity?: string;
+    dimensions?: string;
+    notes?: string;
 }
 
 interface QuoteContextType {

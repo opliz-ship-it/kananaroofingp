@@ -31,6 +31,7 @@ export type InquirySource = 'quote_modal' | 'contact_form';
 export type InquiryStatusValue = 'new' | 'reviewed' | 'quoted' | 'closed';
 export type ProjectCategory = 'hangars' | 'farms' | 'warehouses' | 'canopies' | 'products';
 export type AdminSignInErrorCode = 'invalid_credentials' | 'not_in_admin_users' | 'network_error';
+export type AdminMembershipCheckStatus = 'member' | 'denied' | 'network_error';
 
 export interface QuoteInquiryRow {
   id: string;
@@ -496,12 +497,41 @@ function parseSessionPayload(raw: unknown, fallbackEmail: string): AdminSessionD
 }
 
 /**
+ * Checks `public.admin_users` membership while distinguishing genuine denial (empty / 401 / 403)
+ * from transient 5xx or network errors.
+ */
+export async function checkKananaAdminMembership(
+  accessToken: string,
+): Promise<AdminMembershipCheckStatus> {
+  if (!accessToken) return 'denied';
+  if (!isSupabaseConfigured()) return 'network_error';
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/admin_users?select=id&limit=1`, {
+      method: 'GET',
+      headers: buildSupabaseHeaders(accessToken),
+    });
+    if (res.status === 401 || res.status === 403) {
+      return 'denied';
+    }
+    if (!res.ok) {
+      return 'network_error';
+    }
+    const parsed = await safeJson(res);
+    if (!Array.isArray(parsed)) {
+      return 'network_error';
+    }
+    return parsed.length > 0 ? 'member' : 'denied';
+  } catch {
+    return 'network_error';
+  }
+}
+
+/**
  * Verifies that the authenticated JWT belongs to an entry in `public.admin_users`.
  */
 export async function verifyKananaAdminMembership(accessToken: string): Promise<boolean> {
-  if (!accessToken || !isSupabaseConfigured()) return false;
-  const rows = await restGet<Array<{ id: string }>>('admin_users?select=id&limit=1', accessToken);
-  return Array.isArray(rows) && rows.length > 0;
+  return (await checkKananaAdminMembership(accessToken)) === 'member';
 }
 
 /**
@@ -541,8 +571,11 @@ export async function signInKananaAdmin(
       return { session: null, errorCode: 'network_error' };
     }
 
-    const isAdmin = await verifyKananaAdminMembership(session.accessToken);
-    if (!isAdmin) {
+    const membership = await checkKananaAdminMembership(session.accessToken);
+    if (membership === 'network_error') {
+      return { session: null, errorCode: 'network_error' };
+    }
+    if (membership === 'denied') {
       return { session: null, errorCode: 'not_in_admin_users' };
     }
 
@@ -772,12 +805,15 @@ export async function submitQuoteInquiry(
   }
 }
 
-function sanitizeStorageSegment(raw: string, fallback: string): string {
+/**
+ * Sanitizes a storage path segment, stripping leading/trailing dots and hyphens so `.` / `..` cannot persist.
+ */
+export function sanitizeStorageSegment(raw: string, fallback: string): string {
   const cleaned = raw
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^[.-]+|[.-]+$/g, '');
   return cleaned || fallback;
 }
 

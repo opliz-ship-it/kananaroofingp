@@ -35,7 +35,7 @@ export interface AdminProjectsManagerProps {
   language: SiteLang;
   accessToken: string;
   projects: ProjectRow[];
-  onRefreshAll: (options?: { silent?: boolean }) => Promise<void>;
+  onRefreshAll: (options?: { silent?: boolean }) => Promise<void | boolean>;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -77,7 +77,7 @@ interface ProjectDraft {
   description_ar: string;
   description_en: string;
   image_url: string;
-  sort_order: number;
+  sort_order: string;
   is_active: boolean;
 }
 
@@ -152,7 +152,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
     description_ar: '',
     description_en: '',
     image_url: 'asset:project1',
-    sort_order: 1,
+    sort_order: '1',
     is_active: true,
   });
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -215,7 +215,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
       description_ar: '',
       description_en: '',
       image_url: 'asset:project1',
-      sort_order: nextDefaultSortOrder,
+      sort_order: String(nextDefaultSortOrder),
       is_active: true,
     });
     setDrawerError(null);
@@ -239,7 +239,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
       description_ar: proj.description_ar ?? '',
       description_en: proj.description_en ?? '',
       image_url: proj.image_url,
-      sort_order: proj.sort_order,
+      sort_order: String(proj.sort_order),
       is_active: proj.is_active,
     });
     setDrawerError(null);
@@ -274,7 +274,8 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl
@@ -291,6 +292,18 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
 
     const nextActive = !proj.is_active;
     const clearingFlagship = !nextActive && proj.is_featured;
+    const previousSnapshot = optimisticProjects;
+    setOptimisticProjects((current) =>
+      current.map((item) =>
+        item.id === proj.id
+          ? {
+              ...item,
+              is_active: nextActive,
+              ...(clearingFlagship ? { is_featured: false } : {}),
+            }
+          : item,
+      ),
+    );
     setBusyProjectId(proj.id);
 
     try {
@@ -313,6 +326,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
       });
 
       if (!result.ok) {
+        setOptimisticProjects(previousSnapshot);
         onNotify(
           'error',
           result.error ||
@@ -321,7 +335,8 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         nextActive
@@ -399,6 +414,16 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
         });
         if (!res.ok) {
           if (persistedCount > 0) {
+            const persistedOrderById = new Map(
+              updates.slice(0, persistedCount).map((u) => [u.target.id, u.nextOrder]),
+            );
+            setOptimisticProjects(
+              previousSnapshot.map((item) =>
+                persistedOrderById.has(item.id)
+                  ? { ...item, sort_order: persistedOrderById.get(item.id) as number }
+                  : item,
+              ),
+            );
             await onRefreshAll({ silent: true });
           } else {
             setOptimisticProjects(previousSnapshot);
@@ -412,7 +437,8 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
         persistedCount += 1;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم تحديث ترتيب عرض المشاريع.' : 'Project display order updated.',
@@ -441,7 +467,8 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
       setConfirmDeleteCardId(null);
       setConfirmDeleteInDrawer(false);
       setIsDrawerOpen(false);
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify('success', isRtl ? 'تم حذف المشروع بنجاح.' : 'Project deleted successfully.');
     } finally {
       setBusyProjectId(null);
@@ -558,6 +585,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
 
     setIsSavingDraft(true);
     try {
+      const parsedOrder = Number(draft.sort_order);
       const result = await upsertProject(accessToken, {
         ...(draft.id ? { id: draft.id } : { is_featured: false }),
         slug: normalizedSlug,
@@ -571,7 +599,10 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
         description_ar: draft.description_ar.trim() || null,
         description_en: draft.description_en.trim() || null,
         image_url: imageUrl,
-        sort_order: Number.isFinite(draft.sort_order) ? Math.trunc(draft.sort_order) : 0,
+        sort_order:
+          draft.sort_order.trim() !== '' && Number.isFinite(parsedOrder)
+            ? Math.trunc(parsedOrder)
+            : 0,
         is_active: draft.is_active,
         ...(clearingFlagship ? { is_featured: false } : {}),
       });
@@ -584,8 +615,9 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
       setIsDrawerOpen(false);
+      if (refreshed === false) return;
       onNotify(
         'success',
         draft.id
@@ -794,7 +826,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
                     )}
 
                     {/* Controls Row */}
-                    <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       {/* Sort Order Up/Down */}
                       <div className="flex items-center gap-1">
                         <button
@@ -836,7 +868,7 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
                       </div>
 
                       {/* Visibility, Edit, 2-step Delete */}
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           disabled={busyProjectId !== null}
@@ -1197,13 +1229,12 @@ const AdminProjectsManager: React.FC<AdminProjectsManagerProps> = ({
                 id="project-sort-order"
                 type="number"
                 value={draft.sort_order}
-                onChange={(e) => {
-                  const num = Number(e.target.value);
+                onChange={(e) =>
                   setDraft((prev) => ({
                     ...prev,
-                    sort_order: Number.isFinite(num) ? num : 0,
-                  }));
-                }}
+                    sort_order: e.target.value,
+                  }))
+                }
                 className="w-full bg-[#F6F7F9] border border-gray-200 focus:border-terracotta-500 focus:bg-white focus:outline-none rounded-xl px-3 py-2 text-sm text-[#1E232A] tabular-nums"
               />
             </div>

@@ -459,6 +459,84 @@ describe('AdminProjectsManager flagship & interactive behavior', () => {
       expect(onRefreshAll).toHaveBeenCalledWith({ silent: true });
     });
   });
+
+  it('supports category tabs, handleToggleActive rollback & flagship clear, partial reorder rollback, and asset: preview', async () => {
+    const onRefreshAll = vi.fn().mockResolvedValue(true);
+    const onNotify = vi.fn();
+
+    render(
+      React.createElement(AdminProjectsManager, {
+        language: 'en',
+        accessToken: 'jwt-token',
+        projects: makeSampleProjects(),
+        onRefreshAll,
+        onNotify,
+      }),
+    );
+
+    // Category filtering shows only matching farms project
+    fireEvent.click(screen.getByRole('button', { name: /poultry & livestock farms/i }));
+    expect(screen.getByText('Commercial Poultry Farm')).toBeInTheDocument();
+    expect(screen.queryByText('Mega Factory Complex')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^all\d+$/i }));
+    expect(screen.getByText('Mega Factory Complex')).toBeInTheDocument();
+
+    // Asset key preview in edit drawer renders resolved Vite asset URL
+    const editButtons = screen.getAllByRole('button', { name: /^edit$/i });
+    fireEvent.click(editButtons[0]);
+    const previewImg = screen
+      .getByRole('dialog')
+      .querySelector('img') as HTMLImageElement | null;
+    expect(previewImg).not.toBeNull();
+    expect(previewImg?.getAttribute('src')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+
+    // handleToggleActive rolls back optimistic visibility change on failure
+    upsertProjectMock.mockResolvedValueOnce({ ok: false, error: 'Toggle denied' });
+    const hideBtn = screen.getAllByRole('button', { name: /hide project/i })[0];
+    fireEvent.click(hideBtn);
+
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledWith('error', expect.stringContaining('Toggle denied'));
+    });
+    // Still shows flagship badge (rollback preserved proj-1 active & featured)
+    expect(screen.getAllByTestId('project-flagship-badge')).toHaveLength(1);
+
+    // handleToggleActive hiding featured project clears flagship on success
+    upsertProjectMock.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(screen.getAllByRole('button', { name: /hide project/i })[0]);
+    await waitFor(() => {
+      expect(upsertProjectMock).toHaveBeenCalledWith(
+        'jwt-token',
+        expect.objectContaining({ id: 'proj-1', is_active: false, is_featured: false }),
+      );
+      expect(onNotify).toHaveBeenCalledWith(
+        'success',
+        expect.stringContaining('flagship badge cleared'),
+      );
+    });
+    expect(screen.queryByTestId('project-flagship-badge')).not.toBeInTheDocument();
+
+    // Partial handleMoveOrder failure: first write succeeds, second fails -> triggers silent refresh and error toast, no success toast
+    onNotify.mockClear();
+    onRefreshAll.mockClear();
+    upsertProjectMock
+      .mockResolvedValueOnce({ ok: true })
+      .mockResolvedValueOnce({ ok: false, error: 'Second row write failed' });
+
+    const moveDownBtns = screen.getAllByRole('button', { name: /move down/i });
+    // proj-1 is no longer featured (sort_order 1), proj-2 (sort_order 2), proj-3 (sort_order 3)
+    fireEvent.click(moveDownBtns[1]);
+    await waitFor(() => {
+      expect(onRefreshAll).toHaveBeenCalledWith({ silent: true });
+      expect(onNotify).toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining('Second row write failed'),
+      );
+    });
+    expect(onNotify).not.toHaveBeenCalledWith('success', expect.anything());
+  });
 });
 
 describe('AdminLeadsCrm interactive drawer, WhatsApp reply & 2-step delete', () => {
@@ -566,6 +644,61 @@ describe('AdminLeadsCrm interactive drawer, WhatsApp reply & 2-step delete', () 
       URL.revokeObjectURL = originalRevokeObjectUrl;
     }
   });
+
+  it('falls back to phone when whatsapp has < 7 digits, guards tel/mailto links, and skips success toast when refresh returns false', async () => {
+    updateLeadInquiryMock.mockResolvedValueOnce({ ok: true });
+    const onRefreshAll = vi.fn().mockResolvedValue(false);
+    const onNotify = vi.fn();
+
+    const leads: QuoteInquiryRow[] = [
+      {
+        ...makeSampleLeads()[0],
+        id: 'lead-edge',
+        phone: '+',
+        whatsapp: 'N/A',
+        email: 'bad?subject=inject@evil.com',
+      },
+      {
+        ...makeSampleLeads()[1],
+        id: 'lead-wa-fallback',
+        phone: '01099887766',
+        whatsapp: '123',
+        email: 'clean@example.com',
+      },
+    ];
+
+    render(
+      React.createElement(AdminLeadsCrm, {
+        language: 'ar',
+        accessToken: 'jwt-token',
+        leads,
+        onRefreshAll,
+        onNotify,
+      }),
+    );
+
+    // Invalid phone '+' and 'N/A' whatsapp & ?-injected email must not render tel:, wa.me, or mailto:
+    fireEvent.click(screen.getByTestId('inspect-lead-lead-edge'));
+    expect(screen.queryByTestId('lead-whatsapp-reply')).not.toBeInTheDocument();
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(document.querySelector('a[href^="mailto:"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق' }));
+
+    // Lead with invalid short whatsapp '123' falls back cleanly to valid phone '01099887766'
+    fireEvent.click(screen.getByTestId('inspect-lead-lead-wa-fallback'));
+    const waLink = screen.getByTestId('lead-whatsapp-reply');
+    expect(waLink.getAttribute('href')).toContain('https://wa.me/201099887766?text=');
+    expect(document.querySelector('a[href="tel:01099887766"]')).not.toBeNull();
+    expect(document.querySelector('a[href="mailto:clean@example.com"]')).not.toBeNull();
+
+    // Save when onRefreshAll returns false -> MUST NOT emit 'success' toast over Admin's error toast
+    fireEvent.click(screen.getByRole('button', { name: /حفظ التغييرات/i }));
+    await waitFor(() => {
+      expect(updateLeadInquiryMock).toHaveBeenCalledTimes(1);
+      expect(onRefreshAll).toHaveBeenCalledWith({ silent: true });
+    });
+    expect(onNotify).not.toHaveBeenCalledWith('success', expect.anything());
+  });
 });
 
 describe('Admin page integration for Leads CRM & Projects Manager', () => {
@@ -651,5 +784,71 @@ describe('Admin page integration for Leads CRM & Projects Manager', () => {
       expect(fetchPublicSiteBundleMock).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('status').textContent).toContain('Flagship project updated');
     });
+  });
+
+  it('preserves refresh error toast instead of overwriting with success when silent refresh fails after mutation', async () => {
+    const validSession: AdminSessionData = {
+      accessToken: 'admin-jwt-token',
+      refreshToken: 'refresh-token',
+      email: 'kananaroof@gmail.com',
+      expiresAt: Date.now() + 3_600_000,
+    };
+    const initialBundle: AdminSiteBundle = {
+      quote_inquiries: makeSampleLeads(),
+      projects: makeSampleProjects(),
+      roof_colors: [],
+      roof_specs: [],
+      faq_items: [],
+      site_media: [],
+      site_settings: {},
+    };
+
+    window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(validSession));
+    verifyKananaAdminMembershipMock.mockResolvedValueOnce(true);
+    fetchAdminSiteBundleMock
+      .mockResolvedValueOnce(initialBundle)
+      .mockResolvedValueOnce(null);
+    setFeaturedProjectMock.mockResolvedValueOnce({ ok: true });
+
+    render(
+      React.createElement(
+        HelmetProvider,
+        null,
+        React.createElement(
+          MemoryRouter,
+          { initialEntries: ['/en/admin'] },
+          React.createElement(
+            LanguageProvider,
+            null,
+            React.createElement(
+              SiteDataProvider,
+              null,
+              React.createElement(
+                Routes,
+                null,
+                React.createElement(Route, {
+                  path: '/:lang/admin',
+                  element: React.createElement(Admin),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await screen.findByTestId('inspect-lead-lead-1');
+    fireEvent.click(screen.getByRole('button', { name: /projects gallery/i }));
+    const setFlagshipBtn = await screen.findByTestId('set-flagship-proj-2');
+
+    fireEvent.click(setFlagshipBtn);
+
+    await waitFor(() => {
+      const alerts = screen.getAllByRole('alert');
+      expect(alerts.some((el) => el.textContent?.includes('Unable to refresh admin data'))).toBe(
+        true,
+      );
+    });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

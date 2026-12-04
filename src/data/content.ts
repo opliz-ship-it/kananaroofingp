@@ -434,7 +434,7 @@ export const content: Record<'en' | 'ar', Content> = {
         submit: "Send Message"
       },
       info: {
-        address: "Egypt, Menoufia, Sadat City, 5th Industrial Zone, Plot 115",
+        address: "Egypt, Menoufia, Sadat City, 5th Industrial Zone",
         email: "kananaroof@gmail.com",
         phone: "+201222522624",
         displayPhone: "01222522624",
@@ -632,7 +632,7 @@ export const content: Record<'en' | 'ar', Content> = {
         },
         {
           question: "هل يتم التوريد والشحن إلى جميع محافظات مصر؟",
-          answer: "نعم، يتم التوريد والشحن المباشر من مصنعنا في مدينة السادات (المنطقة الصناعية الخامسة، قطعة 115) إلى كافة محافظات الجمهورية (القاهرة، الجيزة، الإسكندرية، الدلتا، القناة، والصعيد) بأسطول نقل آمن وبأسرع وقت."
+          answer: "نعم، يتم التوريد والشحن المباشر من مصنعنا في مدينة السادات (المنطقة الصناعية الخامسة) إلى كافة محافظات الجمهورية (القاهرة، الجيزة، الإسكندرية، الدلتا، القناة، والصعيد) بأسطول نقل آمن وبأسرع وقت."
         },
         {
           question: "هل يمكن تفصيل وقص أطوال محددة وفقاً لمخطط الجمالون أو المصنع؟",
@@ -718,7 +718,7 @@ export const content: Record<'en' | 'ar', Content> = {
         submit: "إرسال الرسالة"
       },
       info: {
-        address: "مصر، محافظة المنوفية، مدينة السادات، المنطقة الصناعية الخامسة، قطعة 115",
+        address: "مصر، محافظة المنوفية، مدينة السادات، المنطقة الصناعية الخامسة",
         email: "kananaroof@gmail.com",
         phone: "+201222522624",
         displayPhone: "01222522624",

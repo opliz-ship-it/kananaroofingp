@@ -36,7 +36,7 @@ export interface AdminContentAndFaqProps {
   accessToken: string;
   faqItems: FaqItemRow[];
   siteSettings: SiteSettingsMap;
-  onRefreshAll: (options?: { silent?: boolean }) => Promise<void>;
+  onRefreshAll: (options?: { silent?: boolean }) => Promise<void | boolean>;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -599,7 +599,8 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم حفظ نصوص الواجهة الرئيسية بنجاح.' : 'Hero copy updated successfully.',
@@ -672,7 +673,8 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify('success', isRtl ? 'تم تحديث الخدمات بنجاح.' : 'Services updated successfully.');
     } finally {
       setIsSavingServices(false);
@@ -726,7 +728,8 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم تحديث صفحة من نحن بنجاح.' : 'About section updated successfully.',
@@ -811,8 +814,9 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         return;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
       setIsFaqDrawerOpen(false);
+      if (refreshed === false) return;
       onNotify(
         'success',
         faqDraft.id
@@ -848,7 +852,8 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         );
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         !item.is_active
@@ -913,7 +918,8 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
         persistedCount += 1;
       }
 
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify('success', isRtl ? 'تم تحديث ترتيب الأسئلة.' : 'FAQ display order updated.');
     } finally {
       setBusyFaqId(null);
@@ -936,7 +942,8 @@ const AdminContentAndFaq: React.FC<AdminContentAndFaqProps> = ({
       setConfirmDeleteFaqId(null);
       setConfirmDeleteFaqInDrawer(false);
       setIsFaqDrawerOpen(false);
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify('success', isRtl ? 'تم حذف السؤال الشائع بنجاح.' : 'FAQ item deleted.');
     } finally {
       setBusyFaqId(null);

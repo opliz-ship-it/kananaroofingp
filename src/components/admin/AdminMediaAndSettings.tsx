@@ -37,7 +37,7 @@ export interface AdminMediaAndSettingsProps {
   accessToken: string;
   siteMedia: SiteMediaRow[];
   siteSettings: SiteSettingsMap;
-  onRefreshAll: (options?: { silent?: boolean }) => Promise<void>;
+  onRefreshAll: (options?: { silent?: boolean }) => Promise<void | boolean>;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -412,7 +412,8 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
       setPreviewFailedSlots((prev) =>
         prev[spec.slot_key] ? { ...prev, [spec.slot_key]: false } : prev,
       );
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl
@@ -494,7 +495,8 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
         onNotify('error', msg);
         return;
       }
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم حفظ رابط الكتالوج الفني بنجاح.' : 'Catalog PDF URL saved successfully.',
@@ -604,7 +606,8 @@ const AdminMediaAndSettings: React.FC<AdminMediaAndSettingsProps> = ({
       }
       lastPersistedFactoryRef.current = trimmed;
       setFactoryForm(trimmed);
-      await onRefreshAll({ silent: true });
+      const refreshed = await onRefreshAll({ silent: true });
+      if (refreshed === false) return;
       onNotify(
         'success',
         isRtl ? 'تم حفظ إعدادات المصنع والتواصل بنجاح.' : 'Factory settings saved successfully.',

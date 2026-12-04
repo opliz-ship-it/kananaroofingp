@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import React from 'react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import {
   ASSET_MAP,
   resolveAssetUrl,
@@ -9,21 +11,22 @@ import {
   defaultSpecs,
   defaultFaqs,
 } from '../src/data/staticProjects';
-import { mergeSiteBundle } from '../src/context/SiteDataContext';
+import * as supabaseModule from '../src/lib/supabase';
+import { mergeSiteBundle, SiteDataProvider, useSiteData } from '../src/context/SiteDataContext';
 import type { PublicSiteBundle } from '../src/lib/supabase';
 
 describe('staticProjects & asset resolution', () => {
-  it('exports 17 static projects with static-10 featured and static-15 fixed to 28.5%', () => {
+  it('exports 17 static projects with static-10 featured and static-15 thermal reduction at 60%', () => {
     expect(staticProjects).toHaveLength(17);
     expect(staticProjects[0].slug).toBe('static-10');
     expect(staticProjects[0].is_featured).toBe(true);
 
     const p15 = staticProjects.find((p) => p.slug === 'static-15');
     expect(p15).toBeDefined();
-    expect(p15?.tag_en).toContain('28.5%');
-    expect(p15?.tag_ar).toContain('28.5%');
-    expect(p15?.tag_en).not.toContain('60%');
-    expect(p15?.tag_ar).not.toContain('60%');
+    expect(p15?.tag_en).toContain('60%');
+    expect(p15?.tag_ar).toContain('60%');
+    expect(p15?.tag_en).not.toContain('28.5%');
+    expect(p15?.tag_ar).not.toContain('28.5%');
   });
 
   it('resolves bundled asset keys, valid URLs, and rejects unsafe schemes cleanly', () => {
@@ -57,14 +60,15 @@ describe('mergeSiteBundle', () => {
     expect(enData.projects[0].is_featured).toBe(true);
 
     const p15 = enData.projects.find((p) => p.slug === 'static-15');
-    expect(p15?.tag_en).toContain('28.5%');
-    expect(p15?.tag_en).not.toContain('60%');
+    expect(p15?.tag_en).toContain('60%');
+    expect(p15?.tag_en).not.toContain('28.5%');
 
     expect(enData.colorSwatches).toHaveLength(8);
     expect(enData.thicknessChips).toHaveLength(3);
     expect(enData.productOptions).toHaveLength(7);
     expect(enData.quote.products).toHaveLength(7);
-    expect(enData.contact.info.address).toContain('5th Industrial Zone, Plot 115');
+    expect(enData.contact.info.address).toContain('5th Industrial Zone');
+    expect(enData.contact.info.address).not.toContain('115');
     expect(enData.media.hero_bg).toBeTruthy();
     expect(enData.media.brand_logo).toBeTruthy();
     expect(enData.media.og_image).toBe('https://kananaroof.com/logo.png');
@@ -73,7 +77,9 @@ describe('mergeSiteBundle', () => {
     expect(enData.googleMapsEmbedUrl).toContain('maps.google.com');
 
     const arData = mergeSiteBundle(null, 'ar');
-    expect(arData.contact.info.address).toContain('المنطقة الصناعية الخامسة، قطعة 115');
+    expect(arData.contact.info.address).toContain('المنطقة الصناعية الخامسة');
+    expect(arData.contact.info.address).not.toContain('115');
+    expect(arData.faq.items[3]?.answer).not.toContain('115');
     expect(arData.colorSwatches).toHaveLength(8);
   });
 
@@ -234,5 +240,110 @@ describe('mergeSiteBundle', () => {
     expect(enData.projects[1].slug).toBe('p2');
     expect(enData.faq.items).toHaveLength(1);
     expect(enData.faq.items[0].question).toBe(defaultFaqs[0].question_en);
+  });
+});
+
+function SiteDataProbe() {
+  const { data, loading, refreshSiteData } = useSiteData();
+  return React.createElement(
+    'div',
+    null,
+    React.createElement('span', { 'data-testid': 'site-loading' }, String(loading)),
+    React.createElement('span', { 'data-testid': 'site-phone' }, data.en.contact.info.phone),
+    React.createElement(
+      'button',
+      { type: 'button', onClick: () => void refreshSiteData() },
+      'Refresh',
+    ),
+  );
+}
+
+describe('SiteDataProvider request sequence & unmount safety', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('ignores stale out-of-order fetchPublicSiteBundle responses and recovers from rejections', async () => {
+    let resolveSlow!: (value: PublicSiteBundle | null) => void;
+    let resolveFast!: (value: PublicSiteBundle | null) => void;
+
+    const makeBundleWithPhone = (phone: string): PublicSiteBundle => ({
+      projects: [],
+      roof_colors: [],
+      roof_specs: [],
+      faq_items: [],
+      site_media: [],
+      site_settings: { phone },
+    });
+
+    const spy = vi
+      .spyOn(supabaseModule, 'fetchPublicSiteBundle')
+      .mockImplementationOnce(
+        () =>
+          new Promise<PublicSiteBundle | null>((resolve) => {
+            resolveSlow = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<PublicSiteBundle | null>((resolve) => {
+            resolveFast = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error('transient error'));
+
+    render(
+      React.createElement(SiteDataProvider, null, React.createElement(SiteDataProbe)),
+    );
+
+    // Trigger manual refresh while initial mount request is still pending
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(spy).toHaveBeenCalledTimes(2);
+
+    // Newer refresh finishes first with +201011112222
+    await act(async () => {
+      resolveFast(makeBundleWithPhone('+201011112222'));
+    });
+    expect(screen.getByTestId('site-phone').textContent).toBe('+201011112222');
+    expect(screen.getByTestId('site-loading').textContent).toBe('false');
+
+    // Stale initial request resolves later with +209999999999 -> MUST be ignored!
+    await act(async () => {
+      resolveSlow(makeBundleWithPhone('+209999999999'));
+    });
+    expect(screen.getByTestId('site-phone').textContent).toBe('+201011112222');
+
+    // Rejected refresh clears loading cleanly without throwing
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('site-loading').textContent).toBe('false');
+    });
+  });
+
+  it('ignores in-flight fetchPublicSiteBundle resolution after unmount', async () => {
+    let resolveUnmounted!: (value: PublicSiteBundle | null) => void;
+    vi.spyOn(supabaseModule, 'fetchPublicSiteBundle').mockImplementationOnce(
+      () =>
+        new Promise<PublicSiteBundle | null>((resolve) => {
+          resolveUnmounted = resolve;
+        }),
+    );
+
+    const { unmount } = render(
+      React.createElement(SiteDataProvider, null, React.createElement(SiteDataProbe)),
+    );
+    unmount();
+
+    await act(async () => {
+      resolveUnmounted({
+        projects: [],
+        roof_colors: [],
+        roof_specs: [],
+        faq_items: [],
+        site_media: [],
+        site_settings: { phone: '+201000000001' },
+      });
+    });
   });
 });

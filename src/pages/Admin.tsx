@@ -398,9 +398,9 @@ const Admin: React.FC = () => {
   }, []);
 
   const handleRefreshAll = useCallback(
-    async (options?: { silent?: boolean }) => {
+    async (options?: { silent?: boolean }): Promise<boolean> => {
       const currentSession = session;
-      if (!currentSession) return;
+      if (!currentSession) return false;
 
       const epoch = sessionEpochRef.current;
       const reqId = ++bundleRequestIdRef.current;
@@ -418,11 +418,11 @@ const Admin: React.FC = () => {
             sessionEpochRef.current !== epoch ||
             bundleRequestIdRef.current !== reqId
           ) {
-            return;
+            return false;
           }
           if (!refreshed) {
             handleSignOut();
-            return;
+            return false;
           }
           saveStoredSession(refreshed);
           skipAutoLoadTokenRef.current = refreshed.accessToken;
@@ -439,7 +439,7 @@ const Admin: React.FC = () => {
           sessionEpochRef.current !== epoch ||
           bundleRequestIdRef.current !== reqId
         ) {
-          return;
+          return false;
         }
 
         if (bundle) {
@@ -453,6 +453,7 @@ const Admin: React.FC = () => {
                 : 'Admin workspace synced cleanly.',
             );
           }
+          return true;
         } else {
           setBundleErrorCode('refresh_failed');
           showToast(
@@ -461,6 +462,7 @@ const Admin: React.FC = () => {
               ? 'تعذر تحديث البيانات. يرجى التحقق من الاتصال أو الجلسة.'
               : 'Unable to refresh admin data. Please check your connection or session.',
           );
+          return false;
         }
       } catch {
         if (
@@ -468,7 +470,7 @@ const Admin: React.FC = () => {
           sessionEpochRef.current !== epoch ||
           bundleRequestIdRef.current !== reqId
         ) {
-          return;
+          return false;
         }
         setBundleErrorCode('refresh_failed');
         showToast(
@@ -477,6 +479,7 @@ const Admin: React.FC = () => {
             ? 'حدث خطأ أثناء تحديث بيانات لوحة الإدارة.'
             : 'An unexpected error occurred while refreshing admin data.',
         );
+        return false;
       } finally {
         if (
           mountedRef.current &&
