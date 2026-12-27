@@ -19,7 +19,7 @@ import { content } from '../src/data/content';
 describe('roofCalculator constants & validation', () => {
   it('exports Kanana Roof factory sheet constants', () => {
     expect(SHEET_TOTAL_WIDTH_MM).toBe(1080);
-    expect(SHEET_EFFECTIVE_WIDTH_MM).toBe(1050);
+    expect(SHEET_EFFECTIVE_WIDTH_MM).toBe(1000);
     expect(MAX_FACTORY_SHEET_LENGTH_M).toBe(12);
   });
 
@@ -59,7 +59,7 @@ describe('roofCalculator constants & validation', () => {
 });
 
 describe('calculateRoofEstimate engineering rules', () => {
-  it('handles exact 1.05m multiples without floating-point ceil drift', () => {
+  it('handles whole-metre and fractional roof widths without floating-point ceil drift', () => {
     const res = calculateRoofEstimate({
       roofWidthMeters: 8.4,
       slopeLengthMeters: 10,
@@ -69,15 +69,25 @@ describe('calculateRoofEstimate engineering rules', () => {
     expect(res.valid).toBe(true);
     expect(res.validationError).toBeUndefined();
     expect(res.areaSqm).toBe(84);
-    expect(res.columnsAcrossWidth).toBe(8);
+    expect(res.columnsAcrossWidth).toBe(9);
     expect(res.tiersAlongSlope).toBe(1);
     expect(res.cutLengthPerSheetMeters).toBe(10);
-    expect(res.totalSheets).toBe(8);
-    expect(res.effectiveCoverageWidthMm).toBe(1050);
+    expect(res.totalSheets).toBe(9);
+    expect(res.effectiveCoverageWidthMm).toBe(1000);
     expect(res.recommendedThicknessId).toBe('2.5mm');
     expect(res.exceedsStandardSpan).toBe(false);
     expect(res.needsEndOverlap).toBe(false);
     expect(res.estimatedWeightKg).toBe(378);
+
+    // One sheet covers one metre, so a whole-metre roof needs exactly as many columns as metres.
+    for (const metres of [1, 7, 20, 50]) {
+      const whole = calculateRoofEstimate({
+        roofWidthMeters: metres,
+        slopeLengthMeters: 10,
+        purlinSpacingCm: 100,
+      });
+      expect(whole.columnsAcrossWidth).toBe(metres);
+    }
   });
 
   it('rounds partial coverage columns up and recommends thickness tiers by purlin spacing', () => {
@@ -135,10 +145,10 @@ describe('calculateRoofEstimate engineering rules', () => {
     });
 
     expect(twoTiers.valid).toBe(true);
-    expect(twoTiers.columnsAcrossWidth).toBe(10);
+    expect(twoTiers.columnsAcrossWidth).toBe(11);
     expect(twoTiers.tiersAlongSlope).toBe(2);
     expect(twoTiers.cutLengthPerSheetMeters).toBe(7.5);
-    expect(twoTiers.totalSheets).toBe(20);
+    expect(twoTiers.totalSheets).toBe(22);
     expect(twoTiers.needsEndOverlap).toBe(true);
 
     const threeTiers = calculateRoofEstimate({
@@ -146,11 +156,11 @@ describe('calculateRoofEstimate engineering rules', () => {
       slopeLengthMeters: 25,
       purlinSpacingCm: 70,
     });
-    expect(threeTiers.columnsAcrossWidth).toBe(5);
+    expect(threeTiers.columnsAcrossWidth).toBe(6);
     expect(threeTiers.tiersAlongSlope).toBe(3);
     expect(threeTiers.cutLengthPerSheetMeters).toBeLessThanOrEqual(12);
     expect(threeTiers.cutLengthPerSheetMeters).toBe(8.33);
-    expect(threeTiers.totalSheets).toBe(15);
+    expect(threeTiers.totalSheets).toBe(18);
     expect(threeTiers.needsEndOverlap).toBe(true);
   });
 });
@@ -243,7 +253,7 @@ describe('RoofComparisonTable & RoofCalculator UI integration', () => {
     fireEvent.change(slopeInput, { target: { value: '15' } });
     fireEvent.change(spacingInput, { target: { value: '135' } });
 
-    expect(screen.getByTestId('calc-total-sheets').textContent).toContain('20');
+    expect(screen.getByTestId('calc-total-sheets').textContent).toContain('22');
     expect(screen.getByTestId('calc-cut-length').textContent).toContain('7.5');
     expect(screen.getByTestId('calc-area-sqm').textContent).toContain('157.5');
     expect(screen.getByTestId('calc-recommended-thickness').textContent).toContain('3.0');
@@ -259,7 +269,7 @@ describe('RoofComparisonTable & RoofCalculator UI integration', () => {
     const thicknessField = dialog.querySelector('select[name="thickness"]') as HTMLSelectElement;
     const notesField = dialog.querySelector('textarea[name="notes"]') as HTMLTextAreaElement;
 
-    expect(quantityField.value).toContain('20');
+    expect(quantityField.value).toContain('22');
     expect(quantityField.value).toContain('157.5');
     expect(dimensionsField.value).toContain('7.5');
     expect(thicknessField.value).toContain('3.0');
