@@ -203,8 +203,8 @@ export const content: Record<'en' | 'ar', Content> = {
         {
           id: "dimensions",
           title: "Dimensions & Width",
-          value: "Total: 1130 mm | Effective: 1050 mm",
-          desc: "Total sheet width 1130mm with a net effective roofing coverage of 1050mm after overlap. Custom cut lengths up to 12 meters to eliminate joints."
+          value: "Sheet width: 108 cm",
+          desc: "Sheet width 108 cm. Custom cut lengths up to 12 meters to eliminate joints."
         },
         {
           id: "weight",
@@ -487,8 +487,8 @@ export const content: Record<'en' | 'ar', Content> = {
         {
           id: "dimensions",
           title: "الأبعاد والعرض (Dimensions)",
-          value: "الإجمالي: 1130 مم | الصافي الفعال: 1050 مم",
-          desc: "العرض الكلي للوح 1130مم والتغطية الصافية الفعلية 1050مم بعد الركوب، مع إمكانية تصنيع أي طول مطلوب حتى 12 متراً لتفادي الوصلات."
+          value: "عرض اللوح: 108 سم",
+          desc: "عرض اللوح 108 سم، مع إمكانية تصنيع أي طول مطلوب حتى 12 متراً لتفادي الوصلات."
         },
         {
           id: "weight",

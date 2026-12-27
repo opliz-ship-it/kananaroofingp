@@ -14,10 +14,11 @@ import * as supabaseModule from '../src/lib/supabase';
 import QuoteModal from '../src/components/QuoteModal';
 import RoofComparisonTable from '../src/components/RoofComparisonTable';
 import RoofCalculator from '../src/components/RoofCalculator';
+import { content } from '../src/data/content';
 
 describe('roofCalculator constants & validation', () => {
   it('exports Kanana Roof factory sheet constants', () => {
-    expect(SHEET_TOTAL_WIDTH_MM).toBe(1130);
+    expect(SHEET_TOTAL_WIDTH_MM).toBe(1080);
     expect(SHEET_EFFECTIVE_WIDTH_MM).toBe(1050);
     expect(MAX_FACTORY_SHEET_LENGTH_M).toBe(12);
   });
@@ -193,7 +194,7 @@ describe('RoofComparisonTable & RoofCalculator UI integration', () => {
     expect(table.textContent).toContain('0.14 W/m.K');
     expect(table.textContent).toContain('21.86 dB');
     expect(table.textContent).toContain('Class B1');
-    expect(table.textContent).toContain('1050 mm');
+    expect(table.textContent).toContain('108 cm sheet width');
     expect(table.textContent).toContain('10-Year');
     unmount();
 
@@ -204,6 +205,31 @@ describe('RoofComparisonTable & RoofCalculator UI integration', () => {
     expect(arSection?.textContent).toContain('خام UPVC بيور 100%');
     expect(arSection?.textContent).toContain('21.86');
     expect(arSection?.textContent).toContain('10 سنوات');
+    expect(arSection?.textContent).toContain('عرض اللوح 108 سم');
+  });
+
+  it('states the 108 cm sheet width everywhere and never the old 1130 / 1050 mm figures', async () => {
+    const OLD_WIDTH = /1130|1050|1\.05|1\.13|113\s?(سم|cm)|105\s?(سم|cm)/;
+
+    for (const lang of ['en', 'ar'] as const) {
+      const dimensions = content[lang].specs.specs.find((spec) => spec.id === 'dimensions');
+      expect(dimensions?.value).toContain('108');
+      expect(dimensions?.desc).toContain('108');
+      expect(JSON.stringify(content[lang])).not.toMatch(OLD_WIDTH);
+
+      const { container, unmount } = await renderWithProviders(
+        lang,
+        React.createElement(
+          React.Fragment,
+          null,
+          React.createElement(RoofComparisonTable),
+          React.createElement(RoofCalculator),
+        ),
+      );
+      expect(container.textContent).toContain('108');
+      expect(container.textContent).not.toMatch(OLD_WIDTH);
+      unmount();
+    }
   });
 
   it('updates sheet count & recommended thickness dynamically and prefills QuoteModal on CTA click', async () => {

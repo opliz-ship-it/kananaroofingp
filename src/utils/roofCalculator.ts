@@ -1,4 +1,6 @@
-export const SHEET_TOTAL_WIDTH_MM = 1130;
+export const SHEET_TOTAL_WIDTH_MM = 1080;
+// Coverage after the side overlap, used only to estimate the sheet count and never shown.
+// It dates from the old 1130 mm figure: replace it once the factory confirms the coverage of the 1080 mm sheet.
 export const SHEET_EFFECTIVE_WIDTH_MM = 1050;
 export const MAX_FACTORY_SHEET_LENGTH_M = 12;
 

@@ -14,10 +14,11 @@ import { useSiteData } from '../context/SiteDataContext';
 import {
   calculateRoofEstimate,
   MAX_FACTORY_SHEET_LENGTH_M,
-  SHEET_EFFECTIVE_WIDTH_MM,
   SHEET_TOTAL_WIDTH_MM,
   type RecommendedThicknessId,
 } from '../utils/roofCalculator';
+
+const SHEET_WIDTH_CM = SHEET_TOTAL_WIDTH_MM / 10;
 
 const PURLIN_PRESETS: Array<{
   spacingCm: number;
@@ -190,8 +191,8 @@ const RoofCalculator: React.FC = () => {
           </h2>
           <p className="text-gray-600 text-base sm:text-lg leading-relaxed">
             {isRTL
-              ? `يتم الحساب وفق العرض الفعلي الصافي للوح (${SHEET_EFFECTIVE_WIDTH_MM} مم من إجمالي ${SHEET_TOTAL_WIDTH_MM} مم) وبحد أقصى للقص المصنعي ${MAX_FACTORY_SHEET_LENGTH_M} متراً.`
-              : `Calculated using net effective coverage width (${SHEET_EFFECTIVE_WIDTH_MM} mm of ${SHEET_TOTAL_WIDTH_MM} mm total width) and custom factory cut lengths up to ${MAX_FACTORY_SHEET_LENGTH_M} m.`}
+              ? `حساب تقديري للوح عرضه ${SHEET_WIDTH_CM} سم وبحد أقصى للقص المصنعي ${MAX_FACTORY_SHEET_LENGTH_M} متراً.`
+              : `Estimated for sheets ${SHEET_WIDTH_CM} cm wide and custom factory cut lengths up to ${MAX_FACTORY_SHEET_LENGTH_M} m.`}
           </p>
         </div>
 
@@ -235,8 +236,8 @@ const RoofCalculator: React.FC = () => {
                 />
                 <p className="text-[11px] text-gray-500 mt-1">
                   {isRTL
-                    ? 'البعد الأفقي الموازي للمدادات (التغطية الصافية 1.05 م/لوح)'
-                    : 'Horizontal span across sheets (1.05 m net coverage per sheet)'}
+                    ? 'البعد الأفقي الموازي للمدادات'
+                    : 'Horizontal span across sheets'}
                 </p>
               </div>
 
@@ -347,8 +348,8 @@ const RoofCalculator: React.FC = () => {
               </div>
               <span className="text-xs font-semibold text-gray-300 bg-white/10 px-3 py-1 rounded-full">
                 {isRTL
-                  ? `العرض الفعال: ${SHEET_EFFECTIVE_WIDTH_MM} مم`
-                  : `Effective Width: ${SHEET_EFFECTIVE_WIDTH_MM} mm`}
+                  ? `عرض اللوح: ${SHEET_WIDTH_CM} سم`
+                  : `Sheet Width: ${SHEET_WIDTH_CM} cm`}
               </span>
             </div>
 
