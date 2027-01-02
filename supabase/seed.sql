@@ -1,7 +1,7 @@
 -- Kanana Roof Initial Seed Data (idempotent, zero secrets)
 -- Derived verbatim from src/data/content.ts and src/pages/Home.tsx
 
--- 1. Projects (17 baseline projects; static-10 featured; static-15 thermal reduction at 60%)
+-- 1. Projects (17 baseline projects; static-10 featured)
 INSERT INTO public.projects (
   slug,
   category,
@@ -248,8 +248,8 @@ VALUES
     'farms',
     'ألواح كنانة رووف الخضراء العازلة لمزارع الدواجن والجمالونات',
     'Green Insulated UPVC Sheets for Poultry & Industrial Hangars',
-    'عزل حراري 60% ومقاومة تامة لغاز الأمونيا',
-    '60% Thermal Reduction & 100% Ammonia Immune',
+    'عزل حراري ومقاومة لغاز الأمونيا',
+    'Thermal Insulation & Ammonia Resistance',
     'خطوط إنتاج المصنع - السادات',
     'Manufacturing Lines, Sadat City',
     'ألواح UPVC خضراء مميزة ومخصصة لبيئات الإنتاج الحيواني ومزارع الدواجن والهناجر لمقاومة غازات التخمر والرطوبة المرتفعة.',
@@ -489,7 +489,7 @@ INSERT INTO public.site_media (slot_key, label_ar, label_en, media_url)
 VALUES
   ('hero_bg', 'صورة الخلفية الرئيسية (Hero)', 'Hero Background Image', 'asset:heroBg'),
   ('brand_logo', 'شعار الشركة (Logo)', 'Brand Logo', 'asset:logo'),
-  ('og_image', 'صورة المشاركة الاجتماعية (OG Image)', 'Social Share Image (OG)', 'https://kananaroof.com/logo.png')
+  ('og_image', 'صورة المشاركة الاجتماعية (OG Image)', 'Social Share Image (OG)', 'https://kananaroof.com/og-image.jpg')
 ON CONFLICT (slot_key) DO NOTHING;
 
 -- 6. Dynamic Site Settings & Structured Catalogs

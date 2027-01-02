@@ -17,6 +17,7 @@ import {
   type ServiceItem,
   type TechnicalSpec,
 } from '../data/content';
+import { DEFAULT_OG_IMAGE } from '../data/pageMeta';
 import {
   ASSET_MAP,
   defaultColors,
@@ -80,7 +81,6 @@ const DEFAULT_SOCIAL = {
 const DEFAULT_MAPS_EMBED_URL =
   'https://maps.google.com/maps?q=Kanana+Roof+Sadat+City&t=&z=15&ie=UTF8&iwloc=&output=embed';
 const DEFAULT_CATALOG_PDF_URL = '/kanana-roofing-catalog.pdf';
-const DEFAULT_OG_IMAGE_URL = 'https://kananaroof.com/logo.png';
 
 interface RawServiceJsonItem {
   id?: string;
@@ -401,7 +401,7 @@ export function mergeSiteBundle(bundle: PublicSiteBundle | null, lang: SiteLang)
   const media: Record<string, string> = {
     hero_bg: ASSET_MAP['asset:heroBg'],
     brand_logo: ASSET_MAP['asset:logo'],
-    og_image: DEFAULT_OG_IMAGE_URL,
+    og_image: DEFAULT_OG_IMAGE,
   };
   if (bundle?.site_media) {
     for (const row of bundle.site_media) {

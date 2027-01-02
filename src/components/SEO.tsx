@@ -1,76 +1,12 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useSiteData } from '../context/SiteDataContext';
-
-export type SEOPage = 'home' | 'about' | 'services' | 'projects' | 'contact';
+import { DEFAULT_OG_IMAGE, LOGO_URL, PAGE_METADATA, pageUrl, SITE_ORIGIN, type PageLang, type SEOPage } from '../data/pageMeta';
 
 interface SEOProps {
-    lang: 'en' | 'ar';
+    lang: PageLang;
     page?: SEOPage;
 }
-
-interface PageMetaEntry {
-    title: string;
-    description: string;
-    keywords?: string;
-}
-
-const SITE_ORIGIN = 'https://kananaroof.com';
-const DEFAULT_OG_IMAGE = 'https://kananaroof.com/logo.png';
-
-const PAGE_METADATA: Record<SEOPage, Record<'en' | 'ar', PageMetaEntry>> = {
-    home: {
-        en: {
-            title: "Kanana Roof | UPVC Sheets Manufacturing & Supply Egypt",
-            description: "Official manufacturer of 100% virgin, recycle-free single-body UPVC & Polycarbonate roofing sheets engineered with an ASA anti-weathering surface shield. Factory in 5th Industrial Zone, Sadat City, Egypt. 10-Year Warranty.",
-            keywords: "Kanana Roof, UPVC Roofing Sheets Egypt, Kanana Roofing, Corrugated plastic roof sheets, UPVC manufacturer Sadat City, Factory roofing alternatives, ASA roofing tiles Egypt"
-        },
-        ar: {
-            title: "كنانة رووف | مصنع ألواح UPVC للأسقف وبديل الصاج المعرج - مدينة السادات",
-            description: "المصنع الرسمي لإنتاج وتوريد ألواح UPVC المصبوبة من خام بيور 100% خالٍ من الريسيكل مع غلاف حماية سطحي ASA وألواح البولي كربونايت المعزولة حرارياً بضمان 10 سنوات. المنطقة الصناعية الخامسة، مدينة السادات."
-        }
-    },
-    about: {
-        en: {
-            title: "About Us | Kanana Roof — Sadat City UPVC Manufacturer",
-            description: "Learn about Kanana Roof in 5th Industrial Zone, Sadat City — Egyptian manufacturer of 100% virgin single-body UPVC with ASA surface protection and Polycarbonate roofing sheets."
-        },
-        ar: {
-            title: "من نحن | كنانة رووف — مصنع ألواح UPVC بالمنطقة الصناعية الخامسة بالسادات",
-            description: "تعرف على مصنع كنانة رووف في المنطقة الصناعية الخامسة، مدينة السادات المتخصص في إنتاج ألواح UPVC من خام بيور 100% خالٍ من الريسيكل مع غلاف حماية ASA وبضمان 10 سنوات."
-        }
-    },
-    services: {
-        en: {
-            title: "Services & Engineering Support | Kanana Roof",
-            description: "UPVC & Polycarbonate roofing sheet manufacturing with custom cut lengths up to 12m, nationwide logistics across Egypt, BOQ calculation, and technical purlin guidance."
-        },
-        ar: {
-            title: "خدماتنا والدعم الهندسي | كنانة رووف",
-            description: "تصنيع وتوريد ألواح UPVC والبولي كربونايت بأطوال مخصصة حتى 12 متراً، شحن لجميع محافظات مصر، حساب الكميات، واستشارات هندسية متكاملة."
-        }
-    },
-    projects: {
-        en: {
-            title: "Executed Projects Gallery | Kanana Roof",
-            description: "Explore Kanana Roof installations across industrial hangars, poultry farms, logistics warehouses, canopies, and factory UPVC & ASA roofing profiles across Egypt."
-        },
-        ar: {
-            title: "معرض المشاريع المنفذة | كنانة رووف",
-            description: "تصفح مشاريع كنانة رووف المنفذة في المصانع، الهناجر، مزارع الدواجن، المستودعات اللوجستية، والمظلات بألواح UPVC المعزولة بضمان 10 سنوات."
-        }
-    },
-    contact: {
-        en: {
-            title: "Contact Factory & Request Quote | Kanana Roof",
-            description: "Contact Kanana Roof factory in 5th Industrial Zone, Sadat City, Menoufia for UPVC roofing quotes, factory visits, and technical inquiries."
-        },
-        ar: {
-            title: "تواصل معنا واطلب عرض سعر | كنانة رووف",
-            description: "تواصل مع مصنع كنانة رووف في المنطقة الصناعية الخامسة، مدينة السادات لطلبات عروض الأسعار وزيارات المصنع والاستفسارات الفنية."
-        }
-    }
-};
 
 function toAbsoluteOgImageUrl(raw: string | undefined): string {
     if (!raw || !raw.trim()) return DEFAULT_OG_IMAGE;
@@ -86,10 +22,9 @@ const SEO: React.FC<SEOProps> = ({ lang, page = 'home' }) => {
     const isArabic = lang === 'ar';
     const currentMeta = PAGE_METADATA[page][lang];
 
-    const pageSuffix = page === 'home' ? '' : `/${page}`;
-    const canonicalUrl = `${SITE_ORIGIN}/${lang}${pageSuffix}`;
-    const arUrl = `${SITE_ORIGIN}/ar${pageSuffix}`;
-    const enUrl = `${SITE_ORIGIN}/en${pageSuffix}`;
+    const canonicalUrl = pageUrl(lang, page);
+    const arUrl = pageUrl('ar', page);
+    const enUrl = pageUrl('en', page);
     const ogImageUrl = toAbsoluteOgImageUrl(site.media.og_image);
 
     const schemaData = {
@@ -99,7 +34,7 @@ const SEO: React.FC<SEOProps> = ({ lang, page = 'home' }) => {
         "name": site.companyName,
         "alternateName": ["كنانة رووف", "Kanana Roof", "ألواح كنانة رووف", "Kanana Roofing"],
         "url": SITE_ORIGIN,
-        "logo": ogImageUrl,
+        "logo": LOGO_URL,
         "image": ogImageUrl,
         "telephone": site.contact.info.phone,
         "email": site.contact.info.email,
@@ -154,7 +89,7 @@ const SEO: React.FC<SEOProps> = ({ lang, page = 'home' }) => {
             <link rel="canonical" href={canonicalUrl} />
 
             {/* Open Graph / Facebook */}
-            <meta property="og:type" content="business.business" />
+            <meta property="og:type" content="website" />
             <meta property="og:title" content={currentMeta.title} />
             <meta property="og:description" content={currentMeta.description} />
             <meta property="og:url" content={canonicalUrl} />

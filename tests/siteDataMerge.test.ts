@@ -16,17 +16,15 @@ import { mergeSiteBundle, SiteDataProvider, useSiteData } from '../src/context/S
 import type { PublicSiteBundle } from '../src/lib/supabase';
 
 describe('staticProjects & asset resolution', () => {
-  it('exports 17 static projects with static-10 featured and static-15 thermal reduction at 60%', () => {
+  it('exports 17 static projects with static-10 featured and no heat figure on static-15', () => {
     expect(staticProjects).toHaveLength(17);
     expect(staticProjects[0].slug).toBe('static-10');
     expect(staticProjects[0].is_featured).toBe(true);
 
     const p15 = staticProjects.find((p) => p.slug === 'static-15');
     expect(p15).toBeDefined();
-    expect(p15?.tag_en).toContain('60%');
-    expect(p15?.tag_ar).toContain('60%');
-    expect(p15?.tag_en).not.toContain('28.5%');
-    expect(p15?.tag_ar).not.toContain('28.5%');
+    expect(p15?.tag_en).not.toContain('%');
+    expect(p15?.tag_ar).not.toContain('%');
   });
 
   it('resolves bundled asset keys, valid URLs, and rejects unsafe schemes cleanly', () => {
@@ -60,8 +58,7 @@ describe('mergeSiteBundle', () => {
     expect(enData.projects[0].is_featured).toBe(true);
 
     const p15 = enData.projects.find((p) => p.slug === 'static-15');
-    expect(p15?.tag_en).toContain('60%');
-    expect(p15?.tag_en).not.toContain('28.5%');
+    expect(p15?.tag_en).not.toContain('%');
 
     expect(enData.colorSwatches).toHaveLength(8);
     expect(enData.thicknessChips).toHaveLength(3);
@@ -71,7 +68,7 @@ describe('mergeSiteBundle', () => {
     expect(enData.contact.info.address).not.toContain('115');
     expect(enData.media.hero_bg).toBeTruthy();
     expect(enData.media.brand_logo).toBeTruthy();
-    expect(enData.media.og_image).toBe('https://kananaroof.com/logo.png');
+    expect(enData.media.og_image).toBe('https://kananaroof.com/og-image.jpg');
     expect(enData.catalogPdfUrl).toBe('/kanana-roofing-catalog.pdf');
     expect(enData.social.facebookUrl).toContain('facebook.com');
     expect(enData.googleMapsEmbedUrl).toContain('maps.google.com');

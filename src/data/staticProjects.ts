@@ -351,8 +351,8 @@ export const staticProjects: ProjectRow[] = [
     category: 'farms',
     title_ar: 'ألواح كنانة رووف الخضراء العازلة لمزارع الدواجن والجمالونات',
     title_en: 'Green Insulated UPVC Sheets for Poultry & Industrial Hangars',
-    tag_ar: 'عزل حراري 60% ومقاومة تامة لغاز الأمونيا',
-    tag_en: '60% Thermal Reduction & 100% Ammonia Immune',
+    tag_ar: 'عزل حراري ومقاومة لغاز الأمونيا',
+    tag_en: 'Thermal Insulation & Ammonia Resistance',
     location_ar: 'خطوط إنتاج المصنع - السادات',
     location_en: 'Manufacturing Lines, Sadat City',
     description_ar:
