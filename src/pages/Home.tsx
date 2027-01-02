@@ -386,7 +386,7 @@ const Home = () => {
 
                         return (
                             <div className="mb-10 bg-white rounded-3xl overflow-hidden border border-gray-200/90 shadow-xl grid grid-cols-1 lg:grid-cols-12 group transition-all duration-300 hover:border-terracotta-500/50">
-                                <div className="lg:col-span-7 relative overflow-hidden aspect-video lg:aspect-auto min-h-[320px] bg-black">
+                                <div className="lg:col-span-7 relative overflow-hidden aspect-[4/3] sm:aspect-video lg:aspect-auto lg:min-h-[320px] bg-black">
                                     {featuredImg ? (
                                         <img 
                                             src={featuredImg} 
