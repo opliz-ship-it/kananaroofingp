@@ -6,6 +6,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import FloatingWhatsApp from './FloatingWhatsApp';
 import QuoteModal from './QuoteModal';
+import VisitCounter from './VisitCounter';
 
 const Layout: React.FC = () => {
     const { language } = useLanguage();
@@ -20,6 +21,7 @@ const Layout: React.FC = () => {
             <Footer />
             <FloatingWhatsApp />
             <QuoteModal />
+            <VisitCounter />
         </div>
     );
 };

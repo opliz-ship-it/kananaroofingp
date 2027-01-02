@@ -67,6 +67,12 @@ const TAB_HEADINGS: Record<
     subtitleAr: 'إدارة الصور الرئيسية، الكتالوج، بيانات التواصل، وتغيير كلمة المرور.',
     subtitleEn: 'Manage media slots, catalog PDF, contact channels, and admin security.',
   },
+  visitors: {
+    titleAr: 'زوار الموقع',
+    titleEn: 'Site Visitors',
+    subtitleAr: 'كم شخصاً فتح الموقع، ومن أين جاء. هذه الأرقام لا تظهر إلا هنا.',
+    subtitleEn: 'How many people opened the site and where they came from. Shown only here.',
+  },
 };
 
 const AdminTopBar: React.FC<AdminTopBarProps> = ({

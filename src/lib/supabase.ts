@@ -156,6 +156,36 @@ export interface AdminSiteBundle extends PublicSiteBundle {
   quote_inquiries: QuoteInquiryRow[];
 }
 
+export type VisitSource =
+  | 'qr_or_typed'
+  | 'direct'
+  | 'facebook'
+  | 'instagram'
+  | 'google'
+  | 'whatsapp'
+  | 'x'
+  | 'other';
+export type VisitDevice = 'phone' | 'tablet' | 'computer';
+
+export interface SiteVisit {
+  visitor_id: string;
+  path: string;
+  source: VisitSource;
+  device: VisitDevice;
+}
+
+export interface VisitCount {
+  key: string;
+  visitors: number;
+}
+
+export interface VisitStats {
+  days: Array<{ day: string; visitors: number; views: number }>;
+  sources: VisitCount[];
+  devices: VisitCount[];
+  pages: VisitCount[];
+}
+
 export interface FileValidationResult {
   ok: boolean;
   error?: string;
@@ -802,6 +832,34 @@ export async function submitQuoteInquiry(
     return { ok: false, error: err instanceof Error ? err.message : 'Request failed.' };
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Adds one page view. A failure is ignored: counting must never get in the way of the visitor. */
+export function recordSiteVisit(visit: SiteVisit): void {
+  if (!isSupabaseConfigured()) return;
+  void fetch(`${SUPABASE_URL}/rest/v1/site_visits`, {
+    method: 'POST',
+    keepalive: true,
+    headers: buildSupabaseHeaders(undefined, { Prefer: 'return=minimal' }),
+    body: JSON.stringify(visit),
+  }).catch(() => undefined);
+}
+
+/** Reads the visitor figures. The database answers with them only for an admin. */
+export async function fetchVisitStats(accessToken: string, days: number): Promise<VisitStats | null> {
+  if (!accessToken || !isSupabaseConfigured()) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/visit_stats`, {
+      method: 'POST',
+      headers: buildSupabaseHeaders(accessToken),
+      body: JSON.stringify({ p_days: days }),
+    });
+    if (!res.ok) return null;
+    const stats = (await safeJson(res)) as VisitStats | null;
+    return stats && Array.isArray(stats.days) ? stats : null;
+  } catch {
+    return null;
   }
 }
 

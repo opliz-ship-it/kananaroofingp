@@ -31,7 +31,9 @@ import AdminProjectsManager from '../components/admin/AdminProjectsManager';
 import AdminSpecsAndColors from '../components/admin/AdminSpecsAndColors';
 import AdminContentAndFaq from '../components/admin/AdminContentAndFaq';
 import AdminMediaAndSettings from '../components/admin/AdminMediaAndSettings';
+import AdminVisitors from '../components/admin/AdminVisitors';
 import { computeSettingsReadinessAlerts } from '../components/admin/adminReadiness';
+import { markTeamDevice } from '../utils/visitCounter';
 
 interface ToastBannerState {
   id: number;
@@ -321,6 +323,10 @@ const Admin: React.FC = () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (session) markTeamDevice(window.localStorage);
+  }, [session]);
 
   useEffect(() => {
     if (!session) return;
@@ -754,6 +760,13 @@ const Admin: React.FC = () => {
                 siteSettings={adminBundle.site_settings}
                 onRefreshAll={handleRefreshAll}
                 onNotify={showToast}
+              />
+            ) : adminBundle && activeTab === 'visitors' ? (
+              <AdminVisitors
+                language={language}
+                accessToken={session.accessToken}
+                refreshKey={lastSyncedDate?.getTime() ?? 0}
+                onRefreshAll={handleRefreshAll}
               />
             ) : (
               <div className="py-10 text-center space-y-2">

@@ -43,6 +43,7 @@ vi.mock('../src/lib/supabase', async (importOriginal) => {
     updateAdminPassword: updatePasswordMock,
     fetchAdminSiteBundle: fetchAdminBundleMock,
     fetchPublicSiteBundle: fetchPublicBundleMock,
+    fetchVisitStats: vi.fn().mockResolvedValue(null),
   };
 });
 
@@ -145,6 +146,8 @@ function expectZeroDashboardLeak() {
   expect(screen.queryByTestId('admin-panel-specs')).not.toBeInTheDocument();
   expect(screen.queryByTestId('admin-panel-content')).not.toBeInTheDocument();
   expect(screen.queryByTestId('admin-panel-settings')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('admin-panel-visitors')).not.toBeInTheDocument();
+  expect(screen.queryByTestId('admin-visitors')).not.toBeInTheDocument();
 }
 
 describe('AdminAuthGate & Admin shell security', () => {
@@ -284,6 +287,11 @@ describe('AdminAuthGate & Admin shell security', () => {
     const readinessAlertBtn = await screen.findByTestId('admin-readiness-alert');
     fireEvent.click(readinessAlertBtn);
     expect(screen.getByTestId('admin-panel-settings')).toBeInTheDocument();
+
+    // The visitor figures live in the admin page only, and a signed-in browser stops counting as a visitor
+    fireEvent.click(screen.getByRole('button', { name: /visitors/i }));
+    expect(screen.getByTestId('admin-panel-visitors')).toBeInTheDocument();
+    expect(window.localStorage.getItem('kanana_team_device')).toBe('1');
 
     // Sign out clears sessionStorage and removes all admin DOM nodes
     const signOutButtons = screen.getAllByRole('button', { name: /sign out/i });

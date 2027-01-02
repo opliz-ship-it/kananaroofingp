@@ -75,6 +75,7 @@ describe('static page heads for link previews', () => {
     expect(files).toEqual(
       [
         'index.html',
+        '404.html',
         ...['ar', 'en'].flatMap((l) => [
           `${l}/index.html`,
           ...['about', 'contact', 'projects', 'services'].map((p) => `${l}/${p}/index.html`),
@@ -84,5 +85,13 @@ describe('static page heads for link previews', () => {
     const root = parse(pages.find((p) => p.file === 'index.html')!.html);
     expect(root.documentElement.lang).toBe('ar');
     expect(root.title).toBe(PAGE_METADATA.home.ar.title);
+  });
+
+  it('gives wrong addresses their own page, kept out of search results', () => {
+    const doc = parse(buildStaticPages(TEMPLATE).find((p) => p.file === '404.html')!.html);
+    expect(doc.title).toContain('غير موجودة');
+    expect(doc.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
+    expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
+    expect(doc.querySelector('script[src="/assets/index-abc.js"]')).not.toBeNull();
   });
 });

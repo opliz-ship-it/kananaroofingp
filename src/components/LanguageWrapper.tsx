@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { useParams, useNavigate, Outlet } from 'react-router-dom';
 import { useLanguage } from '../context/LanguageContext';
 
+const PAGES_WITHOUT_LANGUAGE = new Set(['about', 'services', 'projects', 'contact']);
+
 const LanguageWrapper: React.FC = () => {
     const { lang } = useParams<{ lang: string }>();
     const { language, setLanguage } = useLanguage();
@@ -13,9 +15,9 @@ const LanguageWrapper: React.FC = () => {
                 setLanguage(lang);
             }
         } else {
-            // Invalid language param, redirect to default (en)
-            // Preserving the rest of the path could be complex, for now redirect to root /en
-            navigate('/en', { replace: true });
+            // No language in the address: add it to a page we know, otherwise say that the page does not exist.
+            const page = lang && PAGES_WITHOUT_LANGUAGE.has(lang) ? lang : 'not-found';
+            navigate(`/${language}/${page}`, { replace: true });
         }
     }, [lang, language, setLanguage, navigate]);
 

@@ -69,3 +69,8 @@ export const PAGE_METADATA: Record<SEOPage, Record<'en' | 'ar', PageMetaEntry>> 
 export function pageUrl(lang: PageLang, page: SEOPage): string {
     return `${SITE_ORIGIN}/${lang}${page === 'home' ? '' : `/${page}`}`;
 }
+
+export const NOT_FOUND_TITLE: Record<PageLang, string> = {
+    en: 'Page not found | Kanana Roof',
+    ar: 'الصفحة غير موجودة | كنانة رووف',
+};

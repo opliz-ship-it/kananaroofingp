@@ -10,11 +10,12 @@ import {
   Palette,
   Settings,
   ShieldCheck,
+  Users,
   X,
 } from 'lucide-react';
 import type { SiteLang } from '../../context/SiteDataContext';
 
-export type AdminTabId = 'leads' | 'projects' | 'specs' | 'content' | 'settings';
+export type AdminTabId = 'leads' | 'projects' | 'specs' | 'content' | 'settings' | 'visitors';
 
 export interface AdminSidebarProps {
   language: SiteLang;
@@ -76,6 +77,13 @@ const SIDEBAR_ITEMS: SidebarNavItem[] = [
     labelAr: 'المصنع والوسائط والـ PDF',
     labelEn: 'Factory, Media & PDF',
     icon: Settings,
+  },
+  {
+    id: 'visitors',
+    code: '06',
+    labelAr: 'زوار الموقع',
+    labelEn: 'Visitors',
+    icon: Users,
   },
 ];
 

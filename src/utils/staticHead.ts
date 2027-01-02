@@ -1,4 +1,4 @@
-import { DEFAULT_OG_IMAGE, PAGE_METADATA, pageUrl, type PageLang, type SEOPage } from '../data/pageMeta';
+import { DEFAULT_OG_IMAGE, NOT_FOUND_TITLE, PAGE_METADATA, pageUrl, type PageLang, type SEOPage } from '../data/pageMeta';
 
 const HEAD_BLOCK = /<!--page-head-->[\s\S]*?<!--\/page-head-->/;
 const SITE_NAME: Record<PageLang, string> = { ar: 'كنانة رووف', en: 'Kanana Roof' };
@@ -13,8 +13,6 @@ function escapeHtml(value: string): string {
  * `data-rh` lets react-helmet-async take the same tags over once the app runs.
  */
 export function renderPageHtml(template: string, lang: PageLang, page: SEOPage): string {
-  if (!HEAD_BLOCK.test(template)) throw new Error('index.html has no <!--page-head--> block');
-
   const meta = PAGE_METADATA[page][lang];
   const title = escapeHtml(meta.title);
   const description = escapeHtml(meta.description);
@@ -41,18 +39,33 @@ export function renderPageHtml(template: string, lang: PageLang, page: SEOPage):
     `<link data-rh="true" rel="alternate" hreflang="x-default" href="${pageUrl('ar', page)}" />`,
   ].join('\n  ');
 
+  return fillTemplate(template, lang, head);
+}
+
+function fillTemplate(template: string, lang: PageLang, head: string): string {
+  if (!HEAD_BLOCK.test(template)) throw new Error('index.html has no <!--page-head--> block');
   return template
     .replace(/<html[^>]*>/, `<html lang="${lang}" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">`)
     .replace(HEAD_BLOCK, () => head);
 }
 
-/** Every page in both languages, plus the bare domain, which opens in Arabic. */
+/** Vercel serves this file, with status 404, for an address that has no page. */
+function renderNotFoundHtml(template: string): string {
+  const head = [
+    `<title>${escapeHtml(NOT_FOUND_TITLE.ar)}</title>`,
+    '<meta data-rh="true" name="robots" content="noindex" />',
+  ].join('\n  ');
+  return fillTemplate(template, 'ar', head);
+}
+
+/** Every page in both languages, plus the bare domain, which opens in Arabic, and the page for wrong addresses. */
 export function buildStaticPages(template: string): Array<{ file: string; html: string }> {
   const pages = Object.keys(PAGE_METADATA) as SEOPage[];
   const langs: PageLang[] = ['ar', 'en'];
 
   return [
     { file: 'index.html', html: renderPageHtml(template, 'ar', 'home') },
+    { file: '404.html', html: renderNotFoundHtml(template) },
     ...langs.flatMap((lang) =>
       pages.map((page) => ({
         file: page === 'home' ? `${lang}/index.html` : `${lang}/${page}/index.html`,

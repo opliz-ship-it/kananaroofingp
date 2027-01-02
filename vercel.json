@@ -1,7 +1,18 @@
 {
+    "redirects": [
+        {
+            "source": "/:page(about|services|projects|contact)",
+            "destination": "/ar/:page",
+            "permanent": false
+        }
+    ],
     "rewrites": [
         {
-            "source": "/(.*)",
+            "source": "/admin",
+            "destination": "/"
+        },
+        {
+            "source": "/:lang(ar|en)/admin",
             "destination": "/"
         }
     ]
