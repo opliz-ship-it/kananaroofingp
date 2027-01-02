@@ -16,15 +16,14 @@ import { mergeSiteBundle, SiteDataProvider, useSiteData } from '../src/context/S
 import type { PublicSiteBundle } from '../src/lib/supabase';
 
 describe('staticProjects & asset resolution', () => {
-  it('exports 17 static projects with static-10 featured and no heat figure on static-15', () => {
+  it('exports 17 static projects with the largest roof featured and no heat figure on any of them', () => {
     expect(staticProjects).toHaveLength(17);
-    expect(staticProjects[0].slug).toBe('static-10');
+    expect(staticProjects[0].slug).toBe('carton-factory');
     expect(staticProjects[0].is_featured).toBe(true);
 
-    const p15 = staticProjects.find((p) => p.slug === 'static-15');
-    expect(p15).toBeDefined();
-    expect(p15?.tag_en).not.toContain('%');
-    expect(p15?.tag_ar).not.toContain('%');
+    for (const p of staticProjects) {
+      expect(`${p.tag_ar} ${p.tag_en}`).not.toContain('%');
+    }
   });
 
   it('resolves bundled asset keys, valid URLs, and rejects unsafe schemes cleanly', () => {
@@ -54,11 +53,8 @@ describe('mergeSiteBundle', () => {
   it('returns complete static defaults when bundle is null (EN and AR)', () => {
     const enData = mergeSiteBundle(null, 'en');
     expect(enData.projects).toHaveLength(17);
-    expect(enData.projects[0].slug).toBe('static-10');
+    expect(enData.projects[0].slug).toBe('carton-factory');
     expect(enData.projects[0].is_featured).toBe(true);
-
-    const p15 = enData.projects.find((p) => p.slug === 'static-15');
-    expect(p15?.tag_en).not.toContain('%');
 
     expect(enData.colorSwatches).toHaveLength(8);
     expect(enData.thicknessChips).toHaveLength(3);

@@ -4,6 +4,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useQuote } from '../context/QuoteContext';
 import { useSiteData } from '../context/SiteDataContext';
 import { resolveAssetUrl } from '../data/staticProjects';
+import { visibleCategories } from '../data/galleryCategories';
 import type { ProjectRow } from '../lib/supabase';
 import Link from '../components/Link';
 import RoofComparisonTable from '../components/RoofComparisonTable';
@@ -356,14 +357,7 @@ const Home = () => {
 
                     {/* Category Filter Pills */}
                     <div className="flex flex-wrap items-center justify-center gap-2.5 mb-12">
-                        {[
-                            { id: 'all', labelAr: `جميع المشاريع والمنتجات (${rawProjects.length})`, labelEn: `All (${rawProjects.length})` },
-                            { id: 'hangars', labelAr: 'مصانع وهناجر جمالون', labelEn: 'Factories & Hangars' },
-                            { id: 'farms', labelAr: 'مزارع دواجن وإنتاج حيواني', labelEn: 'Poultry & Livestock Farms' },
-                            { id: 'warehouses', labelAr: 'مستودعات ولوجستيات', labelEn: 'Logistics Warehouses' },
-                            { id: 'canopies', labelAr: 'مظلات وتطبيقات معمارية', labelEn: 'Canopies & Pergolas' },
-                            { id: 'products', labelAr: 'ألواح وقطاعات المصنع', labelEn: 'Factory Sheets & Profiles' },
-                        ].map((cat) => {
+                        {visibleCategories(rawProjects).map((cat) => {
                             const isActive = activeCategory === cat.id;
                             return (
                                 <button
